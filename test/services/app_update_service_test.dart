@@ -16,9 +16,9 @@ void main() {
 
     test('Loads recent changes from bundled JSON asset and provides localized text', () async {
       final sampleJson = {
-        'version': '1.0.35+109',
-        'version_name': '1.0.35',
-        'build_number': 109,
+        'version': '1.0.36+110',
+        'version_name': '1.0.36',
+        'build_number': 110,
         'release_date': '2026-10-27',
         'title': "What's New in Bhakti",
         'localized_titles': {
@@ -42,9 +42,9 @@ void main() {
       };
 
       final model = RecentChangesModel.fromJson(sampleJson);
-      expect(model.version, '1.0.35+109');
-      expect(model.versionName, '1.0.35');
-      expect(model.buildNumber, 109);
+      expect(model.version, '1.0.36+110');
+      expect(model.versionName, '1.0.36');
+      expect(model.buildNumber, 110);
 
       // Kannada localization
       expect(model.getTitle('kn'), 'ಭಕ್ತಿ ಆ್ಯಪ್‌ನಲ್ಲಿ ಹೊಸದೇನಿದೆ?');
@@ -63,11 +63,11 @@ void main() {
     test('PreferencesService tracks last seen app version accurately', () async {
       expect(prefs.getLastSeenAppVersion(), isNull);
 
-      await prefs.setLastSeenAppVersion('1.0.35+109');
-      expect(prefs.getLastSeenAppVersion(), '1.0.35+109');
-
       await prefs.setLastSeenAppVersion('1.0.36+110');
       expect(prefs.getLastSeenAppVersion(), '1.0.36+110');
+
+      await prefs.setLastSeenAppVersion('1.0.37+111');
+      expect(prefs.getLastSeenAppVersion(), '1.0.37+111');
     });
   });
 }

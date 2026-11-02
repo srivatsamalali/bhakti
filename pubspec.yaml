@@ -2,7 +2,7 @@ name: bhakti
 description: "Bhakti – Divine Devotional Audio, Daily Shlokas, Vedic Panchanga, Sacred Wallpapers & Smart Devotional Reminders."
 publish_to: 'none'
 
-version: 1.0.35+109
+version: 1.0.36+110
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
