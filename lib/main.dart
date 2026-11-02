@@ -29,6 +29,7 @@ import 'services/rewards/seva_token_service.dart';
 import 'services/firebase/song_request_service.dart';
 import 'services/widgets/home_widget_service.dart';
 import 'services/translation/song_translation_service.dart';
+import 'features/sankalpa/sankalpa_service.dart';
 
 
 void main() async {
@@ -166,6 +167,9 @@ class _BhaktiAppState extends State<BhaktiApp> {
           create: (ctx) => SongRequestService(ctx.read<SevaTokenService>()),
           update: (ctx, sevaService, prev) => prev ?? SongRequestService(sevaService),
         ),
+        ChangeNotifierProvider<SankalpaService>(
+          create: (_) => SankalpaService(),
+        ),
       ],
 
       child: Consumer<PreferencesService>(
@@ -187,6 +191,7 @@ class _BhaktiAppState extends State<BhaktiApp> {
               Locale(AppConstants.langHindi),
               Locale(AppConstants.langTamil),
               Locale(AppConstants.langMalayalam),
+              Locale(AppConstants.langMarathi),
             ],
             localizationsDelegates: const [
               AppLocalizations.delegate,

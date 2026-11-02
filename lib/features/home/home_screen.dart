@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/localization/app_localizations.dart';
 import '../../repositories/song_repository.dart';
 import '../../services/audio/audio_player_service.dart';
 import '../../services/preferences/preferences_service.dart';
@@ -18,12 +19,18 @@ import '../../widgets/shimmer_song_tile.dart';
 import '../../widgets/sacred_filigree_border.dart';
 import 'widgets/daily_panchanga_card.dart';
 import 'widgets/daily_shloka_card.dart';
+import 'widgets/srimad_bhagavatha_section.dart';
 import '../../core/theme/temple_theme.dart';
 import '../pooja/sacred_temple_map_screen.dart';
 import '../premium/bhakti_premium_screen.dart';
+import 'package:flutter/services.dart';
 import '../../services/premium/premium_service.dart';
 import '../../services/wisdom/special_day_intelligence_service.dart';
 import 'widgets/special_day_modal_dialog.dart';
+import '../japa/japa_mala_screen.dart';
+import '../sankalpa/sankalpa_screen.dart';
+import '../sankalpa/sankalpa_service.dart';
+import '../../core/localization/devotional_localizations.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -54,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Dynamically extract day's sacred significance on-device
       final specialDay = await SpecialDayIntelligenceService.getTodaySpecialDay(currentLang);
       if (mounted) {
-        await SpecialDayModalDialog.show(context, specialDay);
+        await SpecialDayModalDialog.show(context, specialDay, currentLang);
       }
     } catch (_) {
       // Graceful fallback: Never block app startup
@@ -148,6 +155,66 @@ class _HomeScreenState extends State<HomeScreen> {
       borderRadius: BorderRadius.circular(radius),
       child: imageWidget,
     );
+  }
+
+  static String _homeStr(String key, String lang) {
+    const map = {
+      'featuredStotrams': {
+        'kn': 'ಮುಖ್ಯ ಸ್ತೋತ್ರಗಳು',
+        'te': 'ముఖ్యమైన స్తోత్రాలు',
+        'hi': 'विशेष स्तोत्र',
+        'mr': 'विशेष स्तोत्रे',
+        'ta': 'சிறப்பு ஸ்தோத்திரங்கள்',
+        'ml': 'പ്രധാന സ്തോത്രങ്ങൾ',
+        'en': 'Featured Stotrams',
+      },
+      'sacredStotrams': {
+        'kn': 'ಪವಿತ್ರ ಸ್ತೋತ್ರಗಳು',
+        'te': 'పవిత్ర స్తోత్రాలు',
+        'hi': 'पवित्र स्तोत्र',
+        'mr': 'पवित्र स्तोत्रे',
+        'ta': 'புனித ஸ்தோத்திரங்கள்',
+        'ml': 'പവിത്ര സ്തോത്രങ്ങൾ',
+        'en': 'Sacred Stotrams',
+      },
+      'sacredStotramsSub': {
+        'kn': 'ಉತ್ತಮ ಗುಣಮಟ್ಟದ ನಿರಂತರ ದೈವಿಕ ಪಠಣ',
+        'te': 'స్పష్టమైన శబ్దంతో నిరంతర దివ్య పఠనం',
+        'hi': 'उच्च ध्वनि गुणवत्ता के साथ निरंतर दिव्य जप',
+        'mr': 'उत्कृष्ट ऑडिओ स्पष्टतेसह अखंड नामस्मरण',
+        'ta': 'தெளிவான ஒலியுடன் தொடர் பக்தி பாராயணம்',
+        'ml': 'ഉയർന്ന വ്യക്തതയോടെയുള്ള നിരന്തര നാಮജപം',
+        'en': 'Continuous divine chanting with high audio clarity',
+      },
+      'playAll': {
+        'kn': 'ಎಲ್ಲಾ ಪ್ಲೇ ಮಾಡಿ',
+        'te': 'అన్నీ ప్లే చేయండి',
+        'hi': 'सभी चलाएं',
+        'mr': 'सर्व प्ले करा',
+        'ta': 'அனைத்தும் இயக்கு',
+        'ml': 'എല്ലാം പ്ലേ ചെയ്യുക',
+        'en': 'Play all',
+      },
+      'noSongs': {
+        'kn': 'ಇನ್ನೂ ಯಾವುದೇ ಹಾಡುಗಳು ಲಭ್ಯವಿಲ್ಲ',
+        'te': 'ఇంకా పాటలు అందుబాటులో లేవు',
+        'hi': 'अभी कोई भजन उपलब्ध नहीं है',
+        'mr': 'अद्याप कोणतीही गीते उपलब्ध नाहीत',
+        'ta': 'இன்னும் பாடல்கள் கிடைக்கவில்லை',
+        'ml': 'ഗാനങ്ങൾ ലഭ്യമായിട്ടില്ല',
+        'en': 'No Songs Available Yet',
+      },
+      'noSongsSub': {
+        'kn': 'ಹಾಡುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಕೆಳಕ್ಕೆ ಎಳೆಯಿರಿ.',
+        'te': 'పాటలను లోడ్ చేయడానికి క్రిందికి లాగండి.',
+        'hi': 'भजन लोड करने के लिए नीचे खींचें।',
+        'mr': 'भक्तीगीते लोड करण्यासाठी खाली ओढा.',
+        'ta': 'பாடல்களைப் புதுப்பிக்க கீழே இழுக்கவும்.',
+        'ml': 'ഗാനങ്ങൾക്കായി താഴേക്ക് വലിക്കുക.',
+        'en': 'Pull down to refresh and load divine stotras.',
+      },
+    };
+    return map[key]?[lang] ?? map[key]?['kn'] ?? map[key]?['en'] ?? key;
   }
 
   @override
@@ -254,9 +321,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     children: [
                                       Icon(Icons.search_rounded, color: templeTheme.primaryColor, size: 20),
                                       const SizedBox(width: 10),
-                                      const Text(
-                                        'Search sacred chants, sahasranamas, stotras...',
-                                        style: TextStyle(color: Color(0xFF7A685D), fontSize: 13.5, fontWeight: FontWeight.w500),
+                                      Text(
+                                        context.tr('searchPlaceholder'),
+                                        style: const TextStyle(color: Color(0xFF7A685D), fontSize: 13.5, fontWeight: FontWeight.w500),
                                       ),
                                     ],
                                   ),
@@ -529,6 +596,257 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
+              // --- Sri Mad-Bhagavatha Mahapurana (12 Skandhas, 335 Adhyayas) ---
+              const SliverToBoxAdapter(
+                child: SrimadBhagavathaSection(),
+              ),
+
+              // --- Sacred Daily Sadhana (Japa Mala & Sankalpa Tracker) ---
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Builder(
+                    builder: (context) {
+                      final sankalpaService = context.watch<SankalpaService>();
+                      final activeSankalpa = sankalpaService.activeSankalpa;
+
+                      return Row(
+                        children: [
+                          // 1. Digital Japa Mala Card
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const JapaMalaScreen()),
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: templeTheme.borderColor,
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: templeTheme.accentGold.withOpacity(0.10),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.02),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                child: SacredCornerFiligree(
+                                  borderRadius: BorderRadius.circular(20),
+                                  color: templeTheme.accentGold,
+                                  cornerSize: 16,
+                                  strokeWidth: 1.2,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Container(
+                                              width: 38,
+                                              height: 38,
+                                              decoration: BoxDecoration(
+                                                gradient: templeTheme.heroGradient,
+                                                borderRadius: BorderRadius.circular(12),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: templeTheme.primaryColor.withOpacity(0.25),
+                                                    blurRadius: 6,
+                                                    offset: const Offset(0, 2),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: const Center(
+                                                child: Icon(Icons.fingerprint_rounded, color: Colors.white, size: 22),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFAF4EB),
+                                                borderRadius: BorderRadius.circular(10),
+                                                border: Border.all(color: templeTheme.borderColor),
+                                              ),
+                                              child: Text(
+                                                DevotionalLocalizations.beadsBadge(currentLang, 108),
+                                                style: TextStyle(
+                                                  color: templeTheme.primaryColor,
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          DevotionalLocalizations.japaMalaTitle(currentLang),
+                                          style: TextStyle(
+                                            color: templeTheme.primaryColor,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          DevotionalLocalizations.japaMalaSubtitle(currentLang),
+                                          style: const TextStyle(
+                                            color: Color(0xFF6B584C),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+
+                          // 2. Sacred Sankalpa Card
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const SankalpaScreen()),
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: templeTheme.borderColor,
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: templeTheme.accentGold.withOpacity(0.10),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.02),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                child: SacredCornerFiligree(
+                                  borderRadius: BorderRadius.circular(20),
+                                  color: templeTheme.accentGold,
+                                  cornerSize: 16,
+                                  strokeWidth: 1.2,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Container(
+                                              width: 38,
+                                              height: 38,
+                                              decoration: BoxDecoration(
+                                                gradient: templeTheme.heroGradient,
+                                                borderRadius: BorderRadius.circular(12),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: templeTheme.primaryColor.withOpacity(0.25),
+                                                    blurRadius: 6,
+                                                    offset: const Offset(0, 2),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: Icon(
+                                                activeSankalpa?.isCompletedToday == true
+                                                    ? Icons.verified_rounded
+                                                    : Icons.local_fire_department_rounded,
+                                                color: const Color(0xFFFFD54F),
+                                                size: 20,
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFAF4EB),
+                                                borderRadius: BorderRadius.circular(10),
+                                                border: Border.all(
+                                                  color: templeTheme.borderColor,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                activeSankalpa != null
+                                                    ? (activeSankalpa.isCompletedToday
+                                                        ? DevotionalLocalizations.doneToday(currentLang)
+                                                        : DevotionalLocalizations.streakText(currentLang, activeSankalpa.currentStreak))
+                                                    : DevotionalLocalizations.newVow(currentLang),
+                                                style: TextStyle(
+                                                  color: templeTheme.primaryColor,
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          DevotionalLocalizations.sankalpaTitle(currentLang),
+                                          style: TextStyle(
+                                            color: templeTheme.primaryColor,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          activeSankalpa != null
+                                              ? DevotionalLocalizations.dayProgress(currentLang, activeSankalpa.completedDays, activeSankalpa.targetDays)
+                                              : DevotionalLocalizations.sankalpaSubtitle(currentLang),
+                                          style: const TextStyle(
+                                            color: Color(0xFF6B584C),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+
               // --- Featured Sahasranamas Carousel (Placed Above Sacred Sahasranamas) ---
               if (allSongs.isNotEmpty) ...[
                 const SliverToBoxAdapter(child: SizedBox(height: 14)),
@@ -538,9 +856,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Featured Stotrams',
-                          style: TextStyle(
+                        Text(
+                          _homeStr('featuredStotrams', currentLang),
+                          style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textDark,
@@ -738,23 +1056,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Sacred Stotrams',
-                              style: TextStyle(
+                              _homeStr('sacredStotrams', currentLang),
+                              style: const TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textDark,
                                 letterSpacing: -0.3,
                               ),
                             ),
-                            SizedBox(height: 3),
+                            const SizedBox(height: 3),
                             Text(
-                              'Continuous divine chanting with high audio clarity',
-                              style: TextStyle(
+                              _homeStr('sacredStotramsSub', currentLang),
+                              style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
                                 color: Color(0xFF5A4438),
@@ -773,7 +1091,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 player.playAll(allSongs, shuffle: false);
                               },
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('Play all', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                        label: Text(_homeStr('playAll', currentLang), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: templeTheme.primaryColor,
                           foregroundColor: Colors.white,
@@ -816,19 +1134,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         Icon(Icons.music_off_rounded, size: 48, color: templeTheme.primaryColor.withOpacity(0.5)),
                         const SizedBox(height: 12),
-                        const Text(
-                          'No Songs Available Yet',
-                          style: TextStyle(
+                        Text(
+                          _homeStr('noSongs', currentLang),
+                          style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textDark,
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Upload devotional songs from the Admin portal or pull down to refresh.',
+                        Text(
+                          _homeStr('noSongsSub', currentLang),
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                          style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                         ),
                       ],
                     ),

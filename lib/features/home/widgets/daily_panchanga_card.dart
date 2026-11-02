@@ -614,7 +614,7 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
                       HapticFeedback.lightImpact();
                       final special = SpecialDayIntelligenceService.evaluateForDate(DateTime.now(), lang);
                       if (special != null && context.mounted) {
-                        await SpecialDayModalDialog.show(context, special);
+                        await SpecialDayModalDialog.show(context, special, lang);
                       }
                     }
                   : null,

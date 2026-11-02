@@ -24,6 +24,8 @@ import 'pooja/sacred_temple_map_screen.dart';
 import 'pooja/virtual_pooja_room_screen.dart';
 import 'settings/settings_screen.dart';
 import 'songs/song_library_screen.dart';
+import '../services/update/app_update_service.dart';
+import '../services/update/recent_changes_service.dart';
 
 class MainNavigationShell extends StatefulWidget {
   const MainNavigationShell({super.key});
@@ -50,6 +52,20 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     _pageController = PageController(initialPage: _currentIndex);
     _initHomeWidgetNavigation();
     _triggerWelcomeNotificationIfNeeded();
+    _checkUpdateAndRecentChanges();
+  }
+
+  void _checkUpdateAndRecentChanges() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      // 1. In-App Update: Prompts and downloads/installs right inside app (Android Play Store)
+      await AppUpdateService.instance.checkForUpdate(context);
+
+      // 2. Post-Update Recent Changes Prompt: Reads bundled changes text and displays to user
+      if (mounted) {
+        await RecentChangesService.instance.checkAndPromptIfUpdated(context);
+      }
+    });
   }
 
   void _triggerWelcomeNotificationIfNeeded() {
@@ -153,6 +169,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildDesktopSidebar(BuildContext context, AudioPlayerService player, SongRepository songRepo) {
     final allSongs = songRepo.allSongs;
+    final lang = context.watch<PreferencesService>().getSelectedLanguage();
 
     return LiquidGlass(
       style: GlassStyle.sidebar,
@@ -234,19 +251,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             // Primary Navigation Items
             _buildSidebarNavItem(
               icon: Icons.home_rounded,
-              label: 'Home',
+              label: context.tr('navHome'),
               isSelected: _currentIndex == 0,
               onTap: () => _navigateToTab(0),
             ),
             _buildSidebarNavItem(
               icon: Icons.library_music_rounded,
-              label: 'Explore Chants',
+              label: context.tr('navSongs'),
               isSelected: _currentIndex == 1,
               onTap: () => _navigateToTab(1),
             ),
             _buildSidebarNavItem(
               icon: Icons.public_rounded,
-              label: 'Sacred Map Yatra',
+              label: (lang == 'kn') ? 'ಪವಿತ್ರ ಯಾತ್ರೆ' : 'Sacred Map Yatra',
               isSelected: false,
               onTap: () {
                 Navigator.of(context).push(
@@ -256,13 +273,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             ),
             _buildSidebarNavItem(
               icon: Icons.favorite_rounded,
-              label: 'Favorites',
+              label: context.tr('navFavorites'),
               isSelected: _currentIndex == 2,
               onTap: () => _navigateToTab(2),
             ),
             _buildSidebarNavItem(
               icon: Icons.settings_rounded,
-              label: 'Settings',
+              label: context.tr('navSettings'),
               isSelected: _currentIndex == 3,
               onTap: () => _navigateToTab(3),
             ),
@@ -363,7 +380,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                                     size: 22,
                                   ),
                             title: Text(
-                              song.title,
+                              song.getLocalizedTitle(lang),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: isCurrentPlaying ? FontWeight.bold : FontWeight.w600,
@@ -373,7 +390,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
-                              song.deity,
+                              song.getLocalizedDeity(lang),
                               style: const TextStyle(fontSize: 11.5, color: Color(0xFF7A685D)),
                               maxLines: 1,
                             ),

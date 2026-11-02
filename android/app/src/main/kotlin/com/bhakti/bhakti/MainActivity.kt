@@ -1,5 +1,12 @@
 package com.bhakti.bhakti
 
-import com.ryanheise.audioservice.AudioServiceActivity
+import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
+import com.ryanheise.audioservice.AudioServiceFragmentActivity
 
-class MainActivity : AudioServiceActivity()
+class MainActivity : AudioServiceFragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+    }
+}

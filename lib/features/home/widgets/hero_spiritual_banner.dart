@@ -169,9 +169,9 @@ class HeroSpiritualBanner extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
                           borderRadius: BorderRadius.circular(12),
                           icon: const Icon(Icons.all_inclusive_rounded, size: 18),
-                          label: const Text(
-                            'Play All',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                          label: Text(
+                            context.tr('playAll'),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -198,9 +198,9 @@ class HeroSpiritualBanner extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
                           borderRadius: BorderRadius.circular(12),
                           icon: const Icon(Icons.shuffle_rounded, size: 16, color: AppColors.goldLight),
-                          label: const Text(
-                            'Shuffle',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                          label: Text(
+                            context.tr('shuffle'),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

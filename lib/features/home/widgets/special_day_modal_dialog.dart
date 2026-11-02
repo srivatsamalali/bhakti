@@ -17,19 +17,23 @@ import '../../../widgets/sacred_filigree_border.dart';
 /// Page 2: Daily Bhagavad Gita Shloka (701 shlokas, device-specific progressive day count, online fetching)
 class SpecialDayModalDialog extends StatefulWidget {
   final SpecialDayInfo? info;
+  final String? initialLang;
 
   const SpecialDayModalDialog({
     super.key,
     this.info,
+    this.initialLang,
   });
 
-  static Future<void> show(BuildContext context, [SpecialDayInfo? info]) {
+  static Future<void> show(BuildContext context, [SpecialDayInfo? info, String? initialLang]) {
     HapticFeedback.mediumImpact();
+    final lang = initialLang ??
+        context.read<PreferencesService>().getSelectedLanguage();
     return showDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withOpacity(0.68),
-      builder: (_) => SpecialDayModalDialog(info: info),
+      builder: (_) => SpecialDayModalDialog(info: info, initialLang: lang),
     );
   }
 
@@ -217,18 +221,32 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
       'ml': '🔔 ഇന്നത്തെ പൂജയുടെയും ചടങ്ങുകളുടെയും അറിയിപ്പ് അയച്ചു!',
       'en': '🔔 Special occasion & ritual notification sent!',
     },
+    'loadingMeaning': {
+      'kn': 'ದೈವಿಕ ಶ್ಲೋಕದ ಭಾವಾರ್ಥ ಸಿದ್ಧವಾಗುತ್ತಿದೆ...',
+      'ta': 'சுலோகத்தின் புனிதப் பொருள் தயாராகிறது...',
+      'te': 'శ్లోక పవిత్ర భావార్ధం సిద్ధమవుతోంది...',
+      'hi': 'श्लोक का पावन भावार्थ लोड हो रहा है...',
+      'ml': 'ശ്ലോകത്തിന്റെ ദിവ്യ അർത്ഥം ലഭ്യമാക്കുന്നു...',
+      'mr': 'श्लोकाचा पावन भावार्थ लोड होत आहे...',
+      'en': 'Loading sacred meaning & wisdom...',
+    },
   };
 
   static String _tr(String key, String lang) {
     return _dialogLabels[key]?[lang] ?? _dialogLabels[key]?['en'] ?? key;
   }
 
+  String? _lastRequestedLang;
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: 0);
     _initTts();
-    _loadDeviceShloka();
+    final lang = widget.initialLang ??
+        (mounted ? context.read<PreferencesService>().getSelectedLanguage() : 'kn');
+    _lastRequestedLang = lang;
+    _loadDeviceShloka(lang);
   }
 
   void _initTts() {
@@ -246,19 +264,27 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
   Future<void> _loadDeviceShloka([String? lang]) async {
     final num = await DailyBhagavadGitaService.getDeviceDayShlokaNumber();
     if (!mounted) return;
+    final effectiveLang = (lang != null && lang.isNotEmpty)
+        ? lang
+        : (mounted ? context.read<PreferencesService>().getSelectedLanguage() : 'kn');
+    _lastRequestedLang = effectiveLang;
     setState(() {
       _shlokaNumber = num;
       _gitaVerse = DailyBhagavadGitaService.getInitialVerseForNumber(num);
     });
-    _fetchShloka(num, lang);
+    _fetchShloka(num, effectiveLang);
   }
 
   Future<void> _fetchShloka(int num, [String? lang]) async {
+    final effectiveLang = (lang != null && lang.isNotEmpty)
+        ? lang
+        : (mounted ? context.read<PreferencesService>().getSelectedLanguage() : 'kn');
+    _lastRequestedLang = effectiveLang;
     setState(() => _isLoadingGita = true);
     try {
       final verse = await DailyBhagavadGitaService.fetchShlokaForNumber(
         num,
-        targetLang: lang,
+        targetLang: effectiveLang,
       );
       if (mounted) {
         setState(() {
@@ -358,6 +384,16 @@ ${gita.getMeaning(lang)}
   Widget build(BuildContext context) {
     final prefs = context.watch<PreferencesService>();
     final currentLang = prefs.getSelectedLanguage();
+
+    if (_lastRequestedLang != null && _lastRequestedLang != currentLang) {
+      _lastRequestedLang = currentLang;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _fetchShloka(_shlokaNumber, currentLang);
+        }
+      });
+    }
+
     final templeTheme = TempleTheme.fromId(prefs.getTempleThemeId());
     final songRepo = context.watch<SongRepository>();
     final player = context.watch<AudioPlayerService>();
@@ -1535,9 +1571,14 @@ ${gita.getMeaning(lang)}
                 ),
                 const SizedBox(height: 8),
                 SelectableText(
-                  gita.getMeaning(currentLang).isNotEmpty
-                      ? gita.getMeaning(currentLang)
-                      : gita.getMeaning('en'),
+                  _isLoadingGita &&
+                          currentLang != 'en' &&
+                          (gita.meaningByLang[currentLang] == null ||
+                              gita.meaningByLang[currentLang]!.isEmpty)
+                      ? _tr('loadingMeaning', currentLang)
+                      : (gita.getMeaning(currentLang).isNotEmpty
+                          ? gita.getMeaning(currentLang)
+                          : gita.getMeaning('en')),
                   style: const TextStyle(
                     fontSize: 13.5,
                     color: Color(0xFF2C1810),

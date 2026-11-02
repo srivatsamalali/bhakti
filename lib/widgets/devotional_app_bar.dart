@@ -12,6 +12,7 @@ class DevotionalAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? title;
   final bool showLogo;
   final List<Widget>? actions;
+  final Widget? leading;
   final bool showBackButton;
   final VoidCallback? onSettingsTap;
   final bool showLanguageSwitch;
@@ -21,6 +22,7 @@ class DevotionalAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.title,
     this.showLogo = true,
     this.actions,
+    this.leading,
     this.showBackButton = false,
     this.onSettingsTap,
     this.showLanguageSwitch = true,
@@ -37,8 +39,8 @@ class DevotionalAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return AppBar(
       automaticallyImplyLeading: false,
-      leadingWidth: showBackButton ? 96 : null,
-      leading: showBackButton ? const SacredBackButton() : null,
+      leadingWidth: leading != null ? 56 : (showBackButton ? 96 : null),
+      leading: leading ?? (showBackButton ? const SacredBackButton() : null),
       elevation: 0,
       backgroundColor: Colors.transparent,
       flexibleSpace: ClipRect(

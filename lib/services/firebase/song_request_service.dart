@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/song_request_model.dart';
@@ -31,43 +32,69 @@ class SongRequestService extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    try {
-      // 1. Try fetching from Firestore
-      final fs = _firestore;
-      if (fs != null) {
-        final snap = await fs
-            .collection('song_requests')
-            .orderBy('requestedAt', descending: true)
-            .limit(50)
-            .get();
-
-        if (snap.docs.isNotEmpty) {
-          _requests = snap.docs.map((d) {
-            final data = d.data();
-            data['id'] = d.id;
-            return SongRequestModel.fromJson(data);
-          }).toList();
-
-          await _cacheRequestsLocally();
-          _isLoading = false;
-          notifyListeners();
-          return;
-        }
-      }
-    } catch (e) {
-      debugPrint('Notice loading Firestore song requests: $e');
-    }
-
-    // 2. Load from local cache fallback
+    // 1. Load local cache first for instant rendering
+    List<SongRequestModel> localRequests = [];
     try {
       final prefs = await SharedPreferences.getInstance();
       final jsonStr = prefs.getString(_keyCachedRequests);
       if (jsonStr != null && jsonStr.isNotEmpty) {
         final List<dynamic> list = jsonDecode(jsonStr);
-        _requests = list.map((e) => SongRequestModel.fromJson(e as Map<String, dynamic>)).toList();
+        localRequests = list.map((e) => SongRequestModel.fromJson(e as Map<String, dynamic>)).toList();
+        if (_requests.isEmpty) {
+          _requests = List.from(localRequests);
+          notifyListeners();
+        }
       }
     } catch (e) {
       debugPrint('Error reading local song requests: $e');
+    }
+
+    // 2. Fetch from cloud Firestore so requests from any phone are synchronized
+    try {
+      final fs = _firestore;
+      if (fs != null) {
+        QuerySnapshot<Map<String, dynamic>> snap;
+        try {
+          snap = await fs
+              .collection('song_requests')
+              .orderBy('requestedAt', descending: true)
+              .limit(100)
+              .get();
+        } catch (_) {
+          // Fallback query if index or orderBy is still indexing
+          snap = await fs.collection('song_requests').limit(100).get();
+        }
+
+        final remoteRequests = snap.docs.map((d) {
+          final data = d.data();
+          data['id'] = d.id;
+          return SongRequestModel.fromJson(data);
+        }).toList();
+
+        final remoteIds = remoteRequests.map((r) => r.id).toSet();
+
+        // 🌟 Auto-sync: If this phone had locally submitted requests not yet in Firestore, upload them now
+        for (final localReq in localRequests) {
+          if (!remoteIds.contains(localReq.id)) {
+            try {
+              await fs.collection('song_requests').doc(localReq.id).set(localReq.toJson());
+              remoteRequests.add(localReq);
+              remoteIds.add(localReq.id);
+            } catch (e) {
+              debugPrint('Error auto-syncing local request ${localReq.id}: $e');
+            }
+          }
+        }
+
+        remoteRequests.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
+        _requests = remoteRequests;
+        await _cacheRequestsLocally();
+        _isLoading = false;
+        notifyListeners();
+        return;
+      }
+    } catch (e) {
+      debugPrint('Notice loading Firestore song requests: $e');
     }
 
     _isLoading = false;
@@ -85,6 +112,14 @@ class SongRequestService extends ChangeNotifier {
     if (songTitle.trim().isEmpty) return false;
 
     final id = 'req_${DateTime.now().millisecondsSinceEpoch}';
+    String userId = 'devotee';
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        userId = user.email ?? user.displayName ?? user.uid;
+      }
+    } catch (_) {}
+
     final request = SongRequestModel(
       id: id,
       songTitle: songTitle.trim(),
@@ -94,6 +129,7 @@ class SongRequestService extends ChangeNotifier {
       referenceUrl: referenceUrl.trim(),
       notes: notes.trim(),
       requestedAt: DateTime.now(),
+      requestedByUserId: userId,
       status: 'pending',
       votesCount: 1,
     );

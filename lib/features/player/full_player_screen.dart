@@ -24,6 +24,7 @@ import 'sleep_timer_dialog.dart';
 import 'speed_selector_dialog.dart';
 import 'temple_acoustic_dialog.dart';
 import '../wallpaper/sacred_wallpaper_generator_dialog.dart';
+import '../../widgets/sacred_geometry_watermark.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   const FullPlayerScreen({super.key});
@@ -38,6 +39,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> with TickerProvider
   bool _isDisliked = false;
   double _verticalDragOffset = 0;
   bool _dragActionTriggered = false;
+  bool _karaokeSyncEnabled = true;
+  double _lyricsFontSize = 22.0;
+  final ScrollController _lyricsScrollController = ScrollController();
   late final AnimationController _mandalaController;
   late final AnimationController _glowController;
 
@@ -57,6 +61,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> with TickerProvider
 
   @override
   void dispose() {
+    _lyricsScrollController.dispose();
     _mandalaController.dispose();
     _glowController.dispose();
     super.dispose();
@@ -1179,74 +1184,262 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> with TickerProvider
 
                             const SizedBox(height: 20),
 
-                            // Large Devotional Lyrics with High-Clarity Typography
+                            // --- STOTRA TOOLBAR: KARAOKE SYNC & FONT SIZE CONTROLS ---
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 12),
+                              child: Row(
+                                children: [
+                                  // Karaoke Auto-Sync Pill
+                                  InkWell(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() => _karaokeSyncEnabled = !_karaokeSyncEnabled);
+                                    },
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: _karaokeSyncEnabled
+                                            ? const Color(0xFFD4AF37).withOpacity(0.25)
+                                            : Colors.white.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: _karaokeSyncEnabled
+                                              ? const Color(0xFFFFD54F)
+                                              : Colors.white24,
+                                          width: 1.0,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.auto_awesome,
+                                            size: 14,
+                                            color: _karaokeSyncEnabled ? const Color(0xFFFFD54F) : Colors.white60,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _karaokeSyncEnabled ? 'Karaoke Sync: ON' : 'Follow Along: MANUAL',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: _karaokeSyncEnabled ? const Color(0xFFFFE082) : Colors.white70,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+
+                                  // Font Sizing Controls
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.08),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: Colors.white12),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: const Text('A-', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 13)),
+                                          padding: const EdgeInsets.all(4),
+                                          constraints: const BoxConstraints(),
+                                          tooltip: 'Decrease font size',
+                                          onPressed: () {
+                                            if (_lyricsFontSize > 16) {
+                                              HapticFeedback.selectionClick();
+                                              setState(() => _lyricsFontSize -= 2);
+                                            }
+                                          },
+                                        ),
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          icon: const Text('A+', style: TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold, fontSize: 14)),
+                                          padding: const EdgeInsets.all(4),
+                                          constraints: const BoxConstraints(),
+                                          tooltip: 'Increase font size',
+                                          onPressed: () {
+                                            if (_lyricsFontSize < 34) {
+                                              HapticFeedback.selectionClick();
+                                              setState(() => _lyricsFontSize += 2);
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // Interactive Shloka-by-Shloka Stotra Reader
                             Builder(
                               builder: (ctx) {
                                 final activeLyricsLang = _selectedLyricsLang ?? currentLang;
                                 final localizedText = song.getLocalizedLyrics(activeLyricsLang);
                                 final hasText = localizedText != null && localizedText.trim().isNotEmpty;
 
-                                return Expanded(
-                                  child: SingleChildScrollView(
-                                    physics: const BouncingScrollPhysics(),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                                      child: hasText
-                                          ? Text(
-                                              localizedText,
-                                              style: const TextStyle(
-                                                fontSize: 24,
-                                                height: 1.85,
-                                                fontWeight: FontWeight.bold,
-                                                color: Colors.white,
-                                                letterSpacing: 0.1,
+                                if (!hasText) {
+                                  return Expanded(
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(24),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withOpacity(0.06),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(color: Colors.white.withOpacity(0.1)),
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.translate_outlined, size: 44, color: AppColors.goldLight),
+                                            const SizedBox(height: 14),
+                                            const Text(
+                                              'No lyrics available in selected language yet.',
+                                              style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              'You can choose another script tab above or add lyrics in all 5 languages via Admin.',
+                                              style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.65), height: 1.4),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                            if (song.lyrics != null && song.lyrics!.isNotEmpty) ...[
+                                              const SizedBox(height: 18),
+                                              OutlinedButton.icon(
+                                                onPressed: () {
+                                                  setState(() => _selectedLyricsLang = song.language);
+                                                },
+                                                icon: const Icon(Icons.menu_book_rounded, color: AppColors.goldLight),
+                                                label: Text(
+                                                  'View Default Lyrics (${song.language.toUpperCase()})',
+                                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                                ),
+                                                style: OutlinedButton.styleFrom(
+                                                  side: const BorderSide(color: AppColors.goldPrimary),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                                ),
                                               ),
-                                            )
-                                          : Container(
-                                              padding: const EdgeInsets.all(24),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                // Split into Shlokas / Verses cleanly
+                                final rawStanzas = localizedText
+                                    .split(RegExp(r'\n\s*\n'))
+                                    .map((s) => s.trim())
+                                    .where((s) => s.isNotEmpty)
+                                    .toList();
+
+                                final stanzas = rawStanzas.isNotEmpty ? rawStanzas : [localizedText.trim()];
+
+                                // Calculate synchronized line position
+                                final totalMs = player.totalDuration?.inMilliseconds ?? 0;
+                                final currMs = player.currentPosition.inMilliseconds;
+                                final progress = totalMs > 0 ? (currMs / totalMs).clamp(0.0, 1.0) : 0.0;
+                                final activeIndex = (progress * stanzas.length).floor().clamp(0, stanzas.length - 1);
+
+                                return Expanded(
+                                  child: Stack(
+                                    children: [
+                                      const Positioned.fill(
+                                        child: Center(
+                                          child: SacredGeometryWatermark(
+                                            size: 260,
+                                            opacity: 0.04,
+                                            animateSlowRotation: true,
+                                          ),
+                                        ),
+                                      ),
+                                      ListView.builder(
+                                        controller: _lyricsScrollController,
+                                        physics: const BouncingScrollPhysics(),
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        itemCount: stanzas.length,
+                                        itemBuilder: (context, index) {
+                                          final stanza = stanzas[index];
+                                          final isActive = _karaokeSyncEnabled && index == activeIndex && player.isPlaying;
+
+                                          return GestureDetector(
+                                            onTap: () {
+                                              HapticFeedback.lightImpact();
+                                              if (totalMs > 0) {
+                                                final targetMs = ((index / stanzas.length) * totalMs).toInt();
+                                                player.seek(Duration(milliseconds: targetMs));
+                                              }
+                                            },
+                                            child: AnimatedContainer(
+                                              duration: const Duration(milliseconds: 300),
+                                              margin: const EdgeInsets.symmetric(vertical: 6),
+                                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                               decoration: BoxDecoration(
-                                                color: Colors.white.withOpacity(0.06),
-                                                borderRadius: BorderRadius.circular(20),
-                                                border: Border.all(color: Colors.white.withOpacity(0.1)),
+                                                color: isActive
+                                                    ? const Color(0xFF381408).withOpacity(0.85)
+                                                    : Colors.white.withOpacity(0.03),
+                                                borderRadius: BorderRadius.circular(16),
+                                                border: Border.all(
+                                                  color: isActive
+                                                      ? const Color(0xFFFFD54F)
+                                                      : Colors.white.withOpacity(0.08),
+                                                  width: isActive ? 1.4 : 0.8,
+                                                ),
+                                                boxShadow: isActive
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: const Color(0xFFFFB300).withOpacity(0.22),
+                                                          blurRadius: 14,
+                                                          spreadRadius: 1,
+                                                        ),
+                                                      ]
+                                                    : null,
                                               ),
                                               child: Column(
-                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  const Icon(Icons.translate_outlined, size: 44, color: AppColors.goldLight),
-                                                  const SizedBox(height: 14),
-                                                  Text(
-                                                    'No lyrics available in selected language yet.',
-                                                    style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
-                                                    textAlign: TextAlign.center,
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  Text(
-                                                    'You can choose another script tab above or add lyrics in all 5 languages via Admin.',
-                                                    style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.65), height: 1.4),
-                                                    textAlign: TextAlign.center,
-                                                  ),
-                                                  if (song.lyrics != null && song.lyrics!.isNotEmpty) ...[
-                                                    const SizedBox(height: 18),
-                                                    OutlinedButton.icon(
-                                                      onPressed: () {
-                                                        setState(() => _selectedLyricsLang = song.language);
-                                                      },
-                                                      icon: const Icon(Icons.menu_book_rounded, color: AppColors.goldLight),
-                                                      label: Text(
-                                                        'View Default Lyrics (${song.language.toUpperCase()})',
-                                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                                                      ),
-                                                      style: OutlinedButton.styleFrom(
-                                                        side: const BorderSide(color: AppColors.goldPrimary),
-                                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                                      ),
+                                                  if (isActive)
+                                                    Row(
+                                                      children: [
+                                                        const Icon(Icons.volume_up_rounded, color: Color(0xFFFFD54F), size: 14),
+                                                        const SizedBox(width: 6),
+                                                        Text(
+                                                          'Verse ${index + 1} • Chanting Now',
+                                                          style: const TextStyle(
+                                                            color: Color(0xFFFFE082),
+                                                            fontSize: 10.5,
+                                                            fontWeight: FontWeight.bold,
+                                                            letterSpacing: 0.5,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
-                                                  ],
+                                                  if (isActive) const SizedBox(height: 6),
+                                                  Text(
+                                                    stanza,
+                                                    style: TextStyle(
+                                                      fontSize: _lyricsFontSize,
+                                                      height: 1.7,
+                                                      fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+                                                      color: isActive ? const Color(0xFFFFFAEE) : Colors.white70,
+                                                      letterSpacing: 0.2,
+                                                    ),
+                                                  ),
                                                 ],
                                               ),
                                             ),
-                                    ),
+                                          );
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 );
                               },

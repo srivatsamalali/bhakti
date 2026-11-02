@@ -21,6 +21,11 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow read, write: if true;
     }
+
+    // Song requests collection: Public read and submit for all devotees, manage for admins
+    match /song_requests/{requestId} {
+      allow read, write: if true;
+    }
   }
 }
 

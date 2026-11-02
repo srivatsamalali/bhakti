@@ -48,6 +48,12 @@ class LanguageModel {
       englishName: 'Malayalam',
       scriptSymbol: 'അ',
     ),
+    LanguageModel(
+      code: 'mr',
+      nativeName: 'मराठी',
+      englishName: 'Marathi',
+      scriptSymbol: 'म',
+    ),
   ];
 
   static LanguageModel fromCode(String code) {

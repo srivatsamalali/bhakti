@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bhakti/models/song_model.dart';
 import 'package:bhakti/models/category_model.dart';
 import 'package:bhakti/models/language_model.dart';
+import 'package:bhakti/models/deity_model.dart';
 
 void main() {
   group('SongModel Tests', () {
@@ -62,10 +63,68 @@ void main() {
       expect(category.getLocalizedName('ta'), 'Stotras'); // Fallback to en
     });
 
-    test('LanguageModel contains all 6 supported sacred languages', () {
-      expect(LanguageModel.supported.length, 6);
+    test('LanguageModel contains all 7 supported sacred languages', () {
+      expect(LanguageModel.supported.length, 7);
       final codes = LanguageModel.supported.map((l) => l.code).toList();
-      expect(codes, containsAll(['kn', 'te', 'en', 'hi', 'ta', 'ml']));
+      expect(codes, containsAll(['kn', 'te', 'en', 'hi', 'ta', 'ml', 'mr']));
+    });
+
+    test('DeityModel accurately bifurcates songs without cross-contamination', () {
+      final ganeshaDeity = DeityModel.defaultDeities.firstWhere((d) => d.id == 'ganesha');
+      final vishnuDeity = DeityModel.defaultDeities.firstWhere((d) => d.id == 'vishnu');
+      final parvatiDeity = DeityModel.defaultDeities.firstWhere((d) => d.id == 'parvati');
+
+      expect(vishnuDeity.imageAsset, 'assets/images/deities/vishnu.jpg');
+
+      final sampleSongs = [
+        SongModel(
+          id: '1',
+          title: 'Ganapati Mantra',
+          language: 'kn',
+          categoryId: 'mantras',
+          deity: 'Lord Ganesha',
+          description: 'Ganesha prayer',
+          imageUrl: '',
+          audioUrl: '',
+          duration: 100,
+        ),
+        SongModel(
+          id: '2',
+          title: 'Sri Lalitha Sahasranama Stotram',
+          language: 'kn',
+          categoryId: 'stotras',
+          deity: 'Goddess Lalitha',
+          description: 'Lalitha Sahasranama',
+          imageUrl: '',
+          audioUrl: '',
+          duration: 800,
+          lyrics: 'ಓಮ್ ಅಸ್ಯ ಶ್ರೀ ಲಲಿತಾ ದಿವ್ಯ ಸಹಸ್ರನಾಮ ಗಣೇಶಮಾತಾ', // Contains 'ಗಣೇಶ' in lyrics
+        ),
+        SongModel(
+          id: '3',
+          title: 'Sri Vishnu Sahasranama Stotra',
+          language: 'kn',
+          categoryId: 'stotras',
+          deity: 'Sri Vishnu',
+          description: 'Vishnu Sahasranama',
+          imageUrl: '',
+          audioUrl: '',
+          duration: 900,
+          lyrics: 'ಶುಕ್ಲಾಂಬರಧರಂ ವಿಷ್ಣುಂ ಸರ್ವವಿಘ್ನೋಪಶಾಂತಯೇ ಗಣೇಶ', // Contains 'ಗಣೇಶ' in lyrics
+        ),
+      ];
+
+      final ganeshaMatches = ganeshaDeity.filterSongs(sampleSongs);
+      expect(ganeshaMatches.length, 1);
+      expect(ganeshaMatches.first.title, 'Ganapati Mantra');
+
+      final vishnuMatches = vishnuDeity.filterSongs(sampleSongs);
+      expect(vishnuMatches.length, 1);
+      expect(vishnuMatches.first.title, 'Sri Vishnu Sahasranama Stotra');
+
+      final parvatiMatches = parvatiDeity.filterSongs(sampleSongs);
+      expect(parvatiMatches.length, 1);
+      expect(parvatiMatches.first.title, 'Sri Lalitha Sahasranama Stotram');
     });
   });
 }

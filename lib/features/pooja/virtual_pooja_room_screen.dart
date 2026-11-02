@@ -15,6 +15,7 @@ import '../../widgets/sacred_back_button.dart';
 import '../../widgets/sacred_filigree_border.dart';
 import 'garbhagruha/garbhagruha_scene.dart';
 import 'garbhagruha/sanctum_registry.dart';
+import '../japa/japa_mala_screen.dart';
 
 /// Petal data structure for Pushparchana
 class FlowerPetal {
@@ -589,7 +590,11 @@ class _VirtualPoojaRoomScreenState extends State<VirtualPoojaRoomScreen>
   }
 
   Future<void> _triggerBellRing() async {
+    // Multi-stage resonant harmonic temple bell haptics
     HapticFeedback.heavyImpact();
+    Future.delayed(const Duration(milliseconds: 90), () => HapticFeedback.mediumImpact());
+    Future.delayed(const Duration(milliseconds: 180), () => HapticFeedback.lightImpact());
+    Future.delayed(const Duration(milliseconds: 270), () => HapticFeedback.selectionClick());
     SystemSound.play(SystemSoundType.alert);
     setState(() {
       _isBellRinging = true;
@@ -1459,20 +1464,32 @@ class _VirtualPoojaRoomScreenState extends State<VirtualPoojaRoomScreen>
         final pulse = 0.92 + (_haloGlowController.value * 0.20);
         return Transform.scale(
           scale: pulse,
-          child: Container(
-            width: 320,
-            height: 320,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  deity.accentColor.withOpacity(0.5),
-                  deity.primaryColor.withOpacity(0.25),
-                  Colors.transparent,
-                ],
-                stops: const [0.0, 0.55, 1.0],
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: const Size(360, 360),
+                painter: SanctumDeityHaloPainter(
+                  pulse: _haloGlowController.value,
+                  haloColor: deity.accentColor,
+                ),
               ),
-            ),
+              Container(
+                width: 320,
+                height: 320,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      deity.accentColor.withOpacity(0.5),
+                      deity.primaryColor.withOpacity(0.25),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -2007,6 +2024,18 @@ class _VirtualPoojaRoomScreenState extends State<VirtualPoojaRoomScreen>
                 _rightDiyaLit = turnOn;
               });
               if (turnOn) _incrementPoojaCount();
+            },
+            deity: deity,
+          ),
+          _buildRitualButton(
+            icon: Icons.fingerprint_rounded,
+            label: 'Japa Mala',
+            subLabel: 'ಜಪಮಾಲೆ',
+            isActive: false,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const JapaMalaScreen()),
+              );
             },
             deity: deity,
           ),

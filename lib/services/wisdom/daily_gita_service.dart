@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/constants/app_constants.dart';
 import '../translation/song_translation_service.dart';
 
 /// Model representing a Sacred Bhagavad Gita Shloka with authentic multi-language support.
@@ -77,7 +78,7 @@ class BhagavadGitaVerse {
   }
 
   String getMeaning(String lang) {
-    return meaningByLang[lang] ?? meaningByLang['kn'] ?? meaningByLang['en'] ?? '';
+    return meaningByLang[lang] ?? meaningByLang['en'] ?? meaningByLang['kn'] ?? '';
   }
 
   String getReference(String lang) {
@@ -851,8 +852,14 @@ class DailyBhagavadGitaService {
     }
   }
 
+  static final Map<int, BhagavadGitaVerse> _memoryCache = {};
+
   /// Synchronous immediate initial verse (eliminates visual latency on open)
   static BhagavadGitaVerse getInitialVerseForNumber(int shlokaNumber) {
+    if (_memoryCache.containsKey(shlokaNumber)) {
+      return _memoryCache[shlokaNumber]!;
+    }
+
     final ref = getChapterAndVerseForShlokaNumber(shlokaNumber);
     final ch = ref['chapter']!;
     final v = ref['verse']!;
@@ -904,21 +911,27 @@ class DailyBhagavadGitaService {
     int shlokaNumber, {
     String? targetLang,
   }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final effectiveTargetLang = (targetLang != null && targetLang.isNotEmpty)
+        ? targetLang
+        : (prefs.getString(AppConstants.keySelectedLanguage) ?? AppConstants.langKannada);
+
     final ref = getChapterAndVerseForShlokaNumber(shlokaNumber);
     final ch = ref['chapter']!;
     final v = ref['verse']!;
     final cacheKey = 'gita_shloka_v2_${ch}_$v';
 
     try {
-      final prefs = await SharedPreferences.getInstance();
       final cachedRaw = prefs.getString(cacheKey);
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
         final decoded = jsonDecode(cachedRaw);
         final cachedVerse = BhagavadGitaVerse.fromJson(decoded);
         // If requested target language meaning is already cached, return
-        if (targetLang != null && targetLang != 'en') {
-          if (cachedVerse.meaningByLang.containsKey(targetLang) &&
-              cachedVerse.meaningByLang[targetLang]!.isNotEmpty) {
+        if (effectiveTargetLang != 'en') {
+          if (cachedVerse.meaningByLang.containsKey(effectiveTargetLang) &&
+              cachedVerse.meaningByLang[effectiveTargetLang]!.isNotEmpty &&
+              cachedVerse.meaningByLang[effectiveTargetLang] != cachedVerse.meaningByLang['en']) {
+            _memoryCache[shlokaNumber] = cachedVerse;
             return cachedVerse;
           }
           // Otherwise translate meaning in background and update cache
@@ -926,15 +939,19 @@ class DailyBhagavadGitaService {
           if (enMeaning.isNotEmpty) {
             final translated = await SongTranslationService.instance.translate(
               enMeaning,
-              targetLang,
+              effectiveTargetLang,
             );
-            final updatedMeaning = Map<String, String>.from(cachedVerse.meaningByLang);
-            updatedMeaning[targetLang] = translated;
-            final updatedVerse = cachedVerse.copyWith(meaningByLang: updatedMeaning);
-            await prefs.setString(cacheKey, jsonEncode(updatedVerse.toJson()));
-            return updatedVerse;
+            if (translated.isNotEmpty && translated != enMeaning) {
+              final updatedMeaning = Map<String, String>.from(cachedVerse.meaningByLang);
+              updatedMeaning[effectiveTargetLang] = translated;
+              final updatedVerse = cachedVerse.copyWith(meaningByLang: updatedMeaning);
+              await prefs.setString(cacheKey, jsonEncode(updatedVerse.toJson()));
+              _memoryCache[shlokaNumber] = updatedVerse;
+              return updatedVerse;
+            }
           }
         }
+        _memoryCache[shlokaNumber] = cachedVerse;
         return cachedVerse;
       }
     } catch (e) {
@@ -978,17 +995,16 @@ class DailyBhagavadGitaService {
             if (hiMeaning.isNotEmpty) 'hi': hiMeaning,
           };
 
-          // Translate meaning if user's target language is kn, te, ta, ml
-          if (targetLang != null &&
-              targetLang != 'en' &&
-              targetLang != 'hi' &&
+          // Translate meaning if user's target language is kn, te, ta, ml, mr, etc.
+          if (effectiveTargetLang != 'en' &&
+              (effectiveTargetLang != 'hi' || hiMeaning.isEmpty) &&
               enMeaning.isNotEmpty) {
             final translated = await SongTranslationService.instance.translate(
               enMeaning,
-              targetLang,
+              effectiveTargetLang,
             );
-            if (translated.isNotEmpty) {
-              meaningMap[targetLang] = translated;
+            if (translated.isNotEmpty && translated != enMeaning) {
+              meaningMap[effectiveTargetLang] = translated;
             }
           }
 
@@ -1019,6 +1035,7 @@ class DailyBhagavadGitaService {
             await prefs.setString(cacheKey, jsonEncode(verse.toJson()));
           } catch (_) {}
 
+          _memoryCache[shlokaNumber] = verse;
           return verse;
         }
       }

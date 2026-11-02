@@ -1,0 +1,36 @@
+{
+  "version": "1.0.35+109",
+  "version_name": "1.0.35",
+  "build_number": 109,
+  "release_date": "2026-11-02",
+  "title": "What's New in Bhakti",
+  "localized_titles": {
+    "kn": "ಭಕ್ತಿ ಆ್ಯಪ್‌ನಲ್ಲಿ ಹೊಸದೇನಿದೆ?",
+    "hi": "भक्ति ऐप में क्या नया है?",
+    "te": "భక్తి యాప్‌లో కొత్త విశేషాలు",
+    "ta": "பக்தி செயலியில் புதியவை",
+    "ml": "ഭക്തി ആപ്പിൽ പുതിയതെന്താണ്?",
+    "mr": "भक्ती ॲपमध्ये नवीन काय आहे?",
+    "en": "What's New in Bhakti"
+  },
+  "changes": [
+    "Srimad Bhagavatha Mahapurana: Complete 12 Skandhas, 335 Adhyayas, daily Parayana shlokas, and translations.",
+    "Authentic Vedic Chanting: Grammatical Sandhi/conjunction resolution, avagraha smoothing, and devotional Bhava emotion engine.",
+    "Deity Bifurcation & Sacred Imagery: Accurate song categorizations and authentic Lord Maha Vishnu sacred image.",
+    "Automatic In-App Updates & Smoother Audio: Direct in-app updates and uninterrupted devotional background playback."
+  ],
+  "localized_changes": {
+    "en": [
+      "Srimad Bhagavatha Mahapurana: Complete 12 Skandhas, 335 Adhyayas, daily Parayana shlokas, and translations.",
+      "Authentic Vedic Chanting: Grammatical Sandhi/conjunction resolution, avagraha smoothing, and devotional Bhava emotion engine.",
+      "Deity Bifurcation & Sacred Imagery: Accurate song categorizations and authentic Lord Maha Vishnu sacred image.",
+      "Automatic In-App Updates & Smoother Audio: Direct in-app updates and uninterrupted devotional background playback."
+    ],
+    "kn": [
+      "ಶ್ರೀಮದ್ಭಾಗವತ ಮಹಾಪುರಾಣ: ದ್ವಾದಶ ಸ್ಕಂಧಗಳು, ೩೩೫ ಅಧ್ಯಾಯಗಳು, ನಿತ್ಯ ಪಾರಾಯಣ ಶ್ಲೋಕಗಳು ಮತ್ತು ಭಾವಾರ್ಥಗಳು.",
+      "ಶುದ್ಧ ಶ್ಲೋಕ ಪಠಣ: ಸಂಧಿ ಶುದ್ಧತೆ, ಅವಗ್ರಹ ಉಚ್ಛಾರಣೆ ಮತ್ತು ಭಕ್ತಿಯ ಭಾವ ತುಂಬಿದ ಧ್ವನಿ ಸೌಲಭ್ಯ.",
+      "ದೇವರ ಹಾಡುಗಳ ನಿಖರ ವಿಂಗಡಣೆ: ದೇವತೆಗಳ ಹಾಡುಗಳ ಸ್ಪಷ್ಟ ವರ್ಗೀಕರಣ ಮತ್ತು ಶ್ರೀ ಮಹಾವಿಷ್ಣುವಿನ ಪವಿತ್ರ ಚಿತ್ರ.",
+      "ಸ್ವಯಂಚಾಲಿತ ಆ್ಯಪ್ ಅಪ್‌ಡೇಟ್: ಆ್ಯಪ್‌ನಲ್ಲೇ ಸುಲಭ ಅಪ್‌ಡೇಟ್ ಮತ್ತು ನಿರಂತರ ಭಕ್ತಿ ಗೀತೆಗಳ ಆಲಿಸುವಿಕೆ."
+    ]
+  }
+}

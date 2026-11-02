@@ -104,9 +104,9 @@ class FavoritesScreen extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Sacred Sanctum',
-                                  style: TextStyle(
+                                Text(
+                                  _favStr('sanctumTitle', prefs.getSelectedLanguage()),
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -115,7 +115,7 @@ class FavoritesScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '${favoriteSongs.length} Stotras & Sahasranama saved',
+                                  _favStr('sanctumSubtitle', prefs.getSelectedLanguage()).replaceAll('{n}', '${favoriteSongs.length}'),
                                   style: TextStyle(
                                     color: AppColors.goldLight.withOpacity(0.9),
                                     fontSize: 12.5,
@@ -159,6 +159,30 @@ class FavoritesScreen extends StatelessWidget {
               ),
       ),
     );
+  }
+
+  static String _favStr(String key, String lang) {
+    const table = {
+      'sanctumTitle': {
+        'kn': 'ಪವಿತ್ರ ಗರ್ಭಗುಡಿ',
+        'te': 'పవిత్ర గర్భగుడి',
+        'hi': 'पवित्र गर्भगृह',
+        'ta': 'புனித கருவறை',
+        'ml': 'പവിത്ര ശ്രീകോവിൽ',
+        'mr': 'पवित्र गाभारा',
+        'en': 'Sacred Sanctum',
+      },
+      'sanctumSubtitle': {
+        'kn': '{n} ಸ್ತೋತ್ರಗಳು ಮತ್ತು ಸಹಸ್ರನಾಮಗಳು ಸಂಗ್ರಹಿಸಲಾಗಿದೆ',
+        'te': '{n} స్తోత్రాలు మరియు సహస్రనామాలు భద్రపరచబడ్డాయి',
+        'hi': '{n} स्तोत्र और सहस्रनाम सुरक्षित',
+        'ta': '{n} ஸ்தோத்திரங்கள் & சஹஸ்ரநாமங்கள் சேர்க்கப்பட்டன',
+        'ml': '{n} സ്തോത്രങ്ങളും സഹസ്രനാമങ്ങളും സൂക്ഷിച്ചിരിക്കുന്നു',
+        'mr': '{n} स्तोत्रे आणि सहस्रनामे जतन केली आहेत',
+        'en': '{n} Stotras & Sahasranama saved',
+      },
+    };
+    return table[key]?[lang] ?? table[key]?['en'] ?? key;
   }
 }
 

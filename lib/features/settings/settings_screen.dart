@@ -30,6 +30,9 @@ import '../../services/rewards/seva_token_service.dart';
 import '../requests/song_request_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../services/update/app_update_service.dart';
+import '../../services/update/recent_changes_service.dart';
+import '../../widgets/recent_changes_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -484,15 +487,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // Section: Preferences
-          _buildSectionHeader('Preferences & Experience'),
+          _buildSectionHeader('Preferences & Experience', prefs.getSelectedLanguage()),
           Card(
             child: Column(
               children: [
                 // 1. Request a Song (Earn Tokens)
                 ListTile(
                   leading: const Icon(Icons.queue_music_rounded, color: AppColors.maroonPrimary),
-                  title: const Text('Request a Devotional Song', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Earn +20 Seva Tokens for your request'),
+                  title: Text(_settingsStr('Request a Devotional Song', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(_settingsStr('Earn +20 Seva Tokens for your request', prefs.getSelectedLanguage())),
                   trailing: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
@@ -514,7 +517,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // 2. Temple Theme Selector
                 ListTile(
                   leading: const Icon(Icons.palette_rounded, color: AppColors.maroonPrimary),
-                  title: const Text('Sacred Temple Theme', style: TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(_settingsStr('Sacred Temple Theme', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text('${TempleTheme.fromId(prefs.getTempleThemeId()).emoji} ${TempleTheme.fromId(prefs.getTempleThemeId()).name}'),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () {
@@ -526,8 +529,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // 2. Lock & Home Screen Widgets
                 ListTile(
                   leading: const Icon(Icons.widgets_outlined, color: AppColors.maroonPrimary),
-                  title: const Text('Lock & Home Screen Widgets', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Live Tithi, Shlokas & Mini Player on phone screen'),
+                  title: Text(_settingsStr('Lock & Home Screen Widgets', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(_settingsStr('Live Tithi, Shlokas & Mini Player on phone screen', prefs.getSelectedLanguage())),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () {
                     DevotionalWidgetsSheet.show(context);
@@ -538,8 +541,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // 3. 1-Tap Sacred Story & Wallpaper Creator
                 ListTile(
                   leading: const Icon(Icons.auto_awesome_mosaic_outlined, color: AppColors.maroonPrimary),
-                  title: const Text('Sacred Story & 4K Wallpaper Creator', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Generate devotional posters for Status & Stories'),
+                  title: Text(_settingsStr('Sacred Story & 4K Wallpaper Creator', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(_settingsStr('Generate devotional posters for Status & Stories', prefs.getSelectedLanguage())),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () {
                     SacredWallpaperGeneratorDialog.show(context);
@@ -563,7 +566,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.bedtime_outlined, color: AppColors.maroonPrimary),
                   title: Text(context.tr('sleepTimer')),
-                  subtitle: const Text('Set auto turn-off duration'),
+                  subtitle: Text(_settingsStr('Set auto turn-off duration', prefs.getSelectedLanguage())),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () {
                     showDialog(
@@ -576,7 +579,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           // Section: Daily Prayer & Sacred Reminders
-          _buildSectionHeader('Daily Prayer & Sacred Reminders'),
+          _buildSectionHeader('Daily Prayer & Sacred Reminders', prefs.getSelectedLanguage()),
           Consumer<DevotionalReminderService>(
             builder: (context, reminders, _) {
               return Card(
@@ -645,7 +648,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
 
           // Section: Bhakti AI Assistant
-          _buildSectionHeader('Bhakti AI Assistant'),
+          _buildSectionHeader('Bhakti AI Assistant', prefs.getSelectedLanguage()),
           Card(
             child: Column(
               children: [
@@ -694,7 +697,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
 
           // Section: Storage & Offline Chants
-          _buildSectionHeader('Storage & Offline Chants'),
+          _buildSectionHeader('Storage & Offline Chants', prefs.getSelectedLanguage()),
           Consumer<OfflineDownloadService>(
             builder: (context, downloadService, _) {
               final downloadedCount = downloadService.downloadedSongs.length;
@@ -703,7 +706,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     ListTile(
                       leading: const Icon(Icons.download_done_rounded, color: AppColors.maroonPrimary),
-                      title: const Text('Downloaded Stotras (Offline)', style: TextStyle(fontWeight: FontWeight.w600)),
+                      title: Text(_settingsStr('Downloaded Stotras (Offline)', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text('$downloadedCount stotras available for offline chanting'),
                       trailing: downloadedCount > 0
                           ? TextButton(
@@ -713,7 +716,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   builder: (ctx) => AlertDialog(
                                     backgroundColor: AppColors.creamCard,
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                    title: const Text('Downloaded Stotras', style: TextStyle(color: AppColors.maroonPrimary, fontWeight: FontWeight.bold)),
+                                    title: Text(_settingsStr('Downloaded Stotras (Offline)', prefs.getSelectedLanguage()), style: const TextStyle(color: AppColors.maroonPrimary, fontWeight: FontWeight.bold)),
                                     content: SizedBox(
                                       width: double.maxFinite,
                                       child: ListView(
@@ -739,7 +742,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 );
                               },
-                              child: const Text('Manage', style: TextStyle(color: AppColors.maroonPrimary, fontWeight: FontWeight.bold)),
+                              child: Text(_settingsStr('Manage', prefs.getSelectedLanguage()), style: const TextStyle(color: AppColors.maroonPrimary, fontWeight: FontWeight.bold)),
                             )
                           : const Icon(Icons.arrow_forward_ios, size: 14),
                     ),
@@ -766,7 +769,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
 
           // Section: App Info & Support
-          _buildSectionHeader('About & Support'),
+          _buildSectionHeader('About & Support', prefs.getSelectedLanguage()),
           Card(
             child: Column(
               children: [
@@ -800,12 +803,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
 
           // Section: Developer & Creator Contact Card
-          _buildSectionHeader('Developer & Creator'),
+          _buildSectionHeader('Developer & Creator', prefs.getSelectedLanguage()),
           _buildDeveloperContactCard(),
+          // Section: App Updates & Changes
+          _buildSectionHeader('App Updates & Changes', prefs.getSelectedLanguage()),
+          Card(
+            color: AppColors.creamSurface,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.system_update_rounded, color: AppColors.saffronPrimary, size: 28),
+                  title: Text(
+                    _settingsStr('Check for Updates', prefs.getSelectedLanguage()),
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.maroonPrimary),
+                  ),
+                  subtitle: Text(_settingsStr('Download & install the latest version', prefs.getSelectedLanguage())),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () => AppUpdateService.instance.checkForUpdate(context, showFeedbackIfNoUpdate: true),
+                ),
+                const Divider(height: 1, indent: 64),
+                ListTile(
+                  leading: const Icon(Icons.new_releases_rounded, color: AppColors.goldDark, size: 28),
+                  title: Text(
+                    _settingsStr("What's New in this Version", prefs.getSelectedLanguage()),
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.maroonPrimary),
+                  ),
+                  subtitle: Text(_settingsStr('View recent changes and spiritual improvements', prefs.getSelectedLanguage())),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () async {
+                    final changes = await RecentChangesService.instance.loadRecentChanges();
+                    if (changes != null && context.mounted) {
+                      RecentChangesDialog.show(context, changes: changes);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
 
           // Section: Administrator Portal
-          _buildSectionHeader('Administrator'),
+          _buildSectionHeader('Administrator', prefs.getSelectedLanguage()),
           Card(
             color: AppColors.creamSurface,
             child: ListTile(
@@ -857,14 +895,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildDeveloperSectionHeader() {
+  Widget _buildDeveloperSectionHeader([String? text]) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8, top: 8),
       child: Row(
         children: [
-          const Text(
-            'DEVELOPER & CREATOR',
-            style: TextStyle(
+          Text(
+            (text ?? 'DEVELOPER & CREATOR').toUpperCase(),
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.2,
@@ -890,14 +928,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, [String? lang]) {
+    final localized = lang != null ? _settingsStr(title, lang) : title;
     if (title == 'Developer & Creator') {
-      return _buildDeveloperSectionHeader();
+      return _buildDeveloperSectionHeader(localized);
     }
     return Padding(
       padding: const EdgeInsets.only(left: 8, bottom: 6, top: 4),
       child: Text(
-        title,
+        localized,
         style: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
@@ -906,6 +945,255 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  static String _settingsStr(String key, String lang) {
+    const table = {
+      'Preferences & Experience': {
+        'kn': 'ಆದ್ಯತೆಗಳು & ಅನುಭವ',
+        'te': 'ప్రాధాన్యతలు & అనుభవం',
+        'hi': 'प्राथमिकताएं और अनुभव',
+        'ta': 'விருப்பத்தேர்வுகள் & அனுபவம்',
+        'ml': 'മുൻഗണനകളും അനുഭവവും',
+        'mr': 'प्राधान्ये आणि अनुभव',
+        'en': 'Preferences & Experience',
+      },
+      'Daily Prayer & Sacred Reminders': {
+        'kn': 'ದೈನಂದಿನ ಪ್ರಾರ್ಥನೆ & ದೈವಿಕ ಜ್ಞಾಪನೆಗಳು',
+        'te': 'రోజువారీ ప్రార్థన & పవిత్ర రిమైండర్లు',
+        'hi': 'दैनिक प्रार्थना और पवित्र स्मरण',
+        'ta': 'தினசரி பிரார்த்தனை & புனித நினைவூட்டல்கள்',
+        'ml': 'നിത്യ ಪ್ರಾರ್ಥനയും പവിത്ര ഓർമ്മപ്പെടുത്തലുകളും',
+        'mr': 'दैनिक प्रार्थना आणि पवित्र स्मरणपत्रे',
+        'en': 'Daily Prayer & Sacred Reminders',
+      },
+      'Bhakti AI Assistant': {
+        'kn': 'ಭಕ್ತಿ AI ಸಹಾಯಕ',
+        'te': 'భక్తి AI సహాయకుడు',
+        'hi': 'भक्ति AI सहायक',
+        'ta': 'பக்தி AI உதவியாளர்',
+        'ml': 'ഭക്തി AI സഹായി',
+        'mr': 'भक्ती AI सहाय्यक',
+        'en': 'Bhakti AI Assistant',
+      },
+      'Storage & Offline Chants': {
+        'kn': 'ಸಂಗ್ರಹಣೆ & ಆಫ್‌ಲೈನ್ ಸ್ತೋತ್ರಗಳು',
+        'te': 'స్టోరేజ్ & ఆఫ్‌లైన్ స్తోత్రాలు',
+        'hi': 'स्टोरेज और ऑफ़लाइन स्तोत्र',
+        'ta': 'சேமிப்பகம் & ஆஃப்லைன் ஸ்தோத்திரங்கள்',
+        'ml': 'സ്റ്റോറേജും ഓഫ്‌ലൈൻ സ്തോത്രങ്ങളും',
+        'mr': 'स्टोरेज आणि ऑफलाइन स्तोत्रे',
+        'en': 'Storage & Offline Chants',
+      },
+      'About & Support': {
+        'kn': 'ಮಾಹಿತಿ & ಬೆಂಬಲ',
+        'te': 'గురించి & మద్దతు',
+        'hi': 'जानकारी और सहायता',
+        'ta': 'பற்றி & ஆதரவு',
+        'ml': 'വിവരങ്ങളും പിന്തുണയും',
+        'mr': 'माहिती आणि समर्थन',
+        'en': 'About & Support',
+      },
+      'Developer & Creator': {
+        'kn': 'ಡೆವಲಪರ್ & ಸೃಷ್ಟಿಕರ್ತ',
+        'te': 'డెవలపర్ & సృష్టికర్త',
+        'hi': 'डेवलपर और निर्माता',
+        'ta': 'உருவாக்குநர் & படைப்பாளி',
+        'ml': 'ഡെവലപ്പറും സ്രഷ്ടാവും',
+        'mr': 'डेव्हलपर आणि निर्माता',
+        'en': 'Developer & Creator',
+      },
+      'App Updates & Changes': {
+        'kn': 'ಆ್ಯಪ್ ನವೀಕರಣಗಳು & ಬದಲಾವಣೆಗಳು',
+        'te': 'యాప్ నವೀಕರಣలు & మార్పులు',
+        'hi': 'ऐप अपडेट्स और बदलाव',
+        'ta': 'செயலி புதுப்பிப்புகள் & மாற்றங்கள்',
+        'ml': 'ആപ്പ് അപ്‌ಡേറ്റുകളും മാറ്റങ്ങളും',
+        'mr': 'अ‍ॅप अपडेट्स आणि बदल',
+        'en': 'App Updates & Changes',
+      },
+      'Administrator': {
+        'kn': 'ನಿರ್ವಾಹಕ',
+        'te': 'నిర్వాహకుడు',
+        'hi': 'प्रशासक',
+        'ta': 'நிர்வாகி',
+        'ml': 'അഡ്മിനിസ്ട്രേറ്റർ',
+        'mr': 'प्रशासक',
+        'en': 'Administrator',
+      },
+      'Request a Devotional Song': {
+        'kn': 'ಭಕ್ತಿ ಗೀತೆಯನ್ನು ವಿನಂತಿಸಿ',
+        'te': 'భక్తి గీతాన్ని అభ్యర్థించండి',
+        'hi': 'भक्ति गीत का अनुरोध करें',
+        'ta': 'பக்திப் பாடலைக் கோருங்கள்',
+        'ml': 'ഭക്തിഗാനം അഭ്യർത്ഥിക്കുക',
+        'mr': 'भक्तिगीताची विनंती करा',
+        'en': 'Request a Devotional Song',
+      },
+      'Earn +20 Seva Tokens for your request': {
+        'kn': 'ನಿಮ್ಮ ವಿನಂತಿಗೆ +20 ಸೇವಾ ಟೋಕನ್‌ಗಳನ್ನು ಗಳಿಸಿ',
+        'te': 'మీ అభ్యర్థన కోసం +20 సేవా టోకెన్లను పొందండి',
+        'hi': 'अपने अनुरोध पर +20 सेवा टोकन प्राप्त करें',
+        'ta': 'உங்கள் கோரிக்கைக்கு +20 சேவா டோக்கன்களைப் பெறுங்கள்',
+        'ml': 'നിങ്ങളുടെ അഭ്യർത്ഥനയ്ക്ക് +20 സേവാ ടോക്കണുകൾ നേടൂ',
+        'mr': 'तुमच्या विनंतीसाठी +20 सेवा टोकन्स मिळवा',
+        'en': 'Earn +20 Seva Tokens for your request',
+      },
+      'Sacred Temple Theme': {
+        'kn': 'ಪವಿತ್ರ ದೇವಾಲಯ ಥೀಮ್',
+        'te': 'పవిత్ర ఆలయ థీమ్',
+        'hi': 'पवित्र मंदिर थीम',
+        'ta': 'புனித கோவில் தீம்',
+        'ml': 'പവിത്ര ക്ഷേത്ര തീം',
+        'mr': 'पवित्र मंदिर थीम',
+        'en': 'Sacred Temple Theme',
+      },
+      'Lock & Home Screen Widgets': {
+        'kn': 'ಲಾಕ್ & ಹೋಮ್ ಸ್ಕ್ರೀನ್ ವಿಜೆಟ್‌ಗಳು',
+        'te': 'లాక్ & హోమ్ స్క్రీన్ విడ్జెట్లు',
+        'hi': 'लॉक और होम स्क्रीन विजेट',
+        'ta': 'லாக் & முகப்பு திரை விட்ஜெட்கள்',
+        'ml': 'ലോക്ക് & హోమ్ స్క్రీన్ വിജറ്റുകൾ',
+        'mr': 'लॉक आणि होम स्क्रीन विजेट्स',
+        'en': 'Lock & Home Screen Widgets',
+      },
+      'Live Tithi, Shlokas & Mini Player on phone screen': {
+        'kn': 'ಫೋನ್ ಪರದೆಯಲ್ಲಿ ಲೈವ್ ತಿಥಿ, ಶ್ಲೋಕಗಳು & ಮಿನಿ ಪ್ಲೇಯರ್',
+        'te': 'ఫోన్ స్క్రీన్‌పై లైవ్ తిథి, శ్లోకాలు & మినీ ప్లేయర్',
+        'hi': 'फ़ोन स्क्रीन पर लाइव तिथि, श्लोक और मिनी प्लेयर',
+        'ta': 'திரையில் நேரலை திதி, ஸ்லோகங்கள் & மினி பிளேயர்',
+        'ml': 'ഫോൺ സ്ക്രീനിൽ തിഥി, ശ്ലോകങ്ങൾ & മിനി പ്ലെയർ',
+        'mr': 'फोन स्क्रीनवर थेट तिथी, श्लोक आणि मिनी प्लेअर',
+        'en': 'Live Tithi, Shlokas & Mini Player on phone screen',
+      },
+      'Sacred Story & 4K Wallpaper Creator': {
+        'kn': 'ಪವಿತ್ರ ಸ್ಟೋರಿ & 4K ವಾಲ್‌ಪೇಪರ್ ಕ್ರಿಯೇಟರ್',
+        'te': 'పవిత్ర స్టోరీ & 4K వాల్‌పేపర్ క్రియేటర్',
+        'hi': 'पवित्र स्टोरी और 4K वॉलपेपर क्रिएटर',
+        'ta': 'புனித ஸ்டோரி & 4K வால்பேப்பர் கிரியேட்டர்',
+        'ml': 'പവിത്ര സ്റ്റോറിയും 4K വാൾപേപ്പർ ക്രിയേറ്ററും',
+        'mr': 'पवित्र स्टोरी आणि 4K वॉलपेपर क्रिएटर',
+        'en': 'Sacred Story & 4K Wallpaper Creator',
+      },
+      'Generate devotional posters for Status & Stories': {
+        'kn': 'ಸ್ಟೇಟಸ್ & ಸ್ಟೋರಿಗಳಿಗಾಗಿ ಭಕ್ತಿ ಪೋಸ್ಟರ್‌ಗಳನ್ನು ರಚಿಸಿ',
+        'te': 'స్టేಟస్ & స్టోరీల కోసం భక్తి పోస్టర్లను సృష్టించండి',
+        'hi': 'स्टेटस और स्टोरीज के लिए भक्ति पोस्टर बनाएं',
+        'ta': 'ஸ்டேட்டஸ் & ஸ்டோரிகளுக்கு பக்தி போஸ்டர்கள் உருவாக்குங்கள்',
+        'ml': 'സ്റ്റാറ്റസിനും സ്റ്റോറികൾക്കുമായി ഭക്തി പോസ്റ്ററുകൾ ഉണ്ടാക്കുക',
+        'mr': 'स्टेटस आणि स्टोरीजसाठी भक्ती पोस्टर्स तयार करा',
+        'en': 'Generate devotional posters for Status & Stories',
+      },
+      'Set auto turn-off duration': {
+        'kn': 'ಸ್ವಯಂ ಆಫ್ ಅವಧಿಯನ್ನು ಹೊಂದಿಸಿ',
+        'te': 'ఆటో ఆఫ్ సమయాన్ని సెట్ చేయండి',
+        'hi': 'स्वतः बंद होने का समय सेट करें',
+        'ta': 'தானியங்கி அணைப்பு நேரத்தை அமைக்கவும்',
+        'ml': 'ഓട്ടോ ഓഫ് സമയം ക്രമീകരിക്കുക',
+        'mr': 'आपोआप बंद होण्याची वेळ सेट करा',
+        'en': 'Set auto turn-off duration',
+      },
+      'Morning Brahma Muhurta': {
+        'kn': 'ಬ್ರಾಹ್ಮೀ ಮುಹೂರ್ತ ಪ್ರಾರ್ಥನೆ',
+        'te': 'బ్రాహ్మీ ముహూర్త ప్రార్థన',
+        'hi': 'प्रातः ब्रह्म मुहूर्त',
+        'ta': 'காலை பிரம்ம முகூர்த்தம்',
+        'ml': 'രാവിലെ ബ്രഹ്മമുഹൂർത്തം',
+        'mr': 'प्रातः ब्राह्म मुहूर्त',
+        'en': 'Morning Brahma Muhurta',
+      },
+      'Mid-Day Sacred Wisdom (01:00 PM)': {
+        'kn': 'ಮಧ್ಯಾಹ್ನದ ಪವಿತ್ರ ಸಂದೇಶ (01:00 PM)',
+        'te': 'ಮಧ್ಯಾಹ್ನ పవిత్ర జ్ఞానం (01:00 PM)',
+        'hi': 'मध्याह्न पवित्र विचार (01:00 PM)',
+        'ta': 'மதிய புனித ஞானம் (01:00 PM)',
+        'ml': 'മധ്യാഹ്ന പവിത്ര സന്ദേശം (01:00 PM)',
+        'mr': 'दुपारचे पवित्र विचार (01:00 PM)',
+        'en': 'Mid-Day Sacred Wisdom (01:00 PM)',
+      },
+      'Evening Sandhya Deepam': {
+        'kn': 'ಸಂಜೆಯ ಸಂಧ್ಯಾ ದೀಪ',
+        'te': 'సాయంత్రం సంధ్యా దీపం',
+        'hi': 'सायंकालीन संध्या दीप',
+        'ta': 'மாலை சந்தியா தீபம்',
+        'ml': 'സന്ധ്യാ ദീപം',
+        'mr': 'सायंकालीन संध्या दीप',
+        'en': 'Evening Sandhya Deepam',
+      },
+      'Ekadashi & Festival Alerts': {
+        'kn': 'ಏಕಾದಶಿ & ಹಬ್ಬಗಳ ಸೂಚನೆ',
+        'te': 'ఏకాదశి & పండుగల అలర్టులు',
+        'hi': 'एकादशी और त्योहार अलर्ट',
+        'ta': 'ஏகாதசி & பண்டிகை அறிவிப்புகள்',
+        'ml': 'ഏകാദശിയും ഉത്സവ അറിയിപ്പുകളും',
+        'mr': 'एकादशी आणि सण सूचना',
+        'en': 'Ekadashi & Festival Alerts',
+      },
+      'Smart Alert Schedule & Preview': {
+        'kn': 'ಸ್ಮಾರ್ಟ್ ಸೂಚನೆಗಳ ವೇಳಾಪಟ್ಟಿ & ಮುನ್ನೋಟ',
+        'te': 'స్మార్ట్ అలర్ట్ షెడ్యూల్ & ప్రివ్యూ',
+        'hi': 'स्मार्ट अलर्ट समय सारिणी और पूर्वावलोकन',
+        'ta': 'ஸ்மார்ட் அறிவிப்பு அட்டவணை & முன்னோட்டம்',
+        'ml': 'സ്മാർട്ട് അലർട്ട് ഷെഡ്യൂളും പ്രിവ്യൂവും',
+        'mr': 'स्मार्ट अलर्ट वेळापत्रक आणि पूर्वावलोकन',
+        'en': 'Smart Alert Schedule & Preview',
+      },
+      'Downloaded Stotras (Offline)': {
+        'kn': 'ಡೌನ್‌ಲೋಡ್ ಮಾಡಿದ ಸ್ತೋತ್ರಗಳು (ಆಫ್‌ಲೈನ್)',
+        'te': 'డౌన్‌లోడ్ చేసిన స్తోత్రాలు (ఆఫ్‌లైన్)',
+        'hi': 'डाउनलोड किए गए स्तोत्र (ऑफ़लाइन)',
+        'ta': 'பதிவிறக்கம் செய்த ஸ்தோத்திரங்கள் (ஆஃப்லைன்)',
+        'ml': 'ഡൗൺലോഡ് ചെയ്ത സ്തോത്രങ്ങൾ (ഓഫ്‌ലൈൻ)',
+        'mr': 'डाउनलोड केलेली स्तोत्रे (ऑफलाइन)',
+        'en': 'Downloaded Stotras (Offline)',
+      },
+      'Check for Updates': {
+        'kn': 'ನವೀಕರಣಗಳನ್ನು ಪರಿಶೀಲಿಸಿ',
+        'te': 'నవీకరణల కోసం తనిಖీ చేయండి',
+        'hi': 'अपडेट्स की जांच करें',
+        'ta': 'புதுப்பிப்புகளைச் சரிபார்க்கவும்',
+        'ml': 'അപ്‌ഡേറ്റുകൾ പരിശോധിക്കുക',
+        'mr': 'अपडेट्स तपासा',
+        'en': 'Check for Updates',
+      },
+      "What's New in this Version": {
+        'kn': 'ಈ ಆವೃತ್ತಿಯಲ್ಲಿ ಹೊಸತೇನಿದೆ',
+        'te': 'ఈ వెర్షన్‌లో కొత్తగా ఏమిటి',
+        'hi': 'इस संस्करण में नया क्या है',
+        'ta': 'இந்த பதிப்பில் புதியது என்ன',
+        'ml': 'ഈ പതിപ്പിലെ പുതിയ വിശേഷങ്ങൾ',
+        'mr': 'या आवृत्तीत नवीन काय आहे',
+        'en': "What's New in this Version",
+      },
+      'Manage': {
+        'kn': 'ನಿರ್ವಹಿಸಿ',
+        'te': 'నిర్వహించండి',
+        'hi': 'प्रबंधित करें',
+        'ta': 'நிர்வகிக்கவும்',
+        'ml': 'കൈകാര്യം ചെയ്യുക',
+        'mr': 'व्यवस्थापित करा',
+        'en': 'Manage',
+      },
+      'Download & install the latest version': {
+        'kn': 'ಇತ್ತೀಚಿನ ಆವೃತ್ತಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು ಸ್ಥಾಪಿಸಿ',
+        'te': 'తాజా వెర్షన్‌ను డౌన్‌లోడ్ చేసి ఇన్‌స్టాల్ చేయండి',
+        'hi': 'नवीनतम संस्करण डाउनलोड और इंस्टॉल करें',
+        'ta': 'சமீபத்திய பதிப்பைப் பதிவிறக்கி நிறுவவும்',
+        'ml': 'ഏറ്റവും പുതിയ പതിപ്പ് ഡൗൺലോഡ് ചെയ്ത് ഇൻസ്റ്റാൾ ചെയ്യുക',
+        'mr': 'नवीनतम आवृत्ती डाउनलोड आणि स्थापित करा',
+        'en': 'Download & install the latest version',
+      },
+      'View recent changes and spiritual improvements': {
+        'kn': 'ಇತ್ತೀಚಿನ ಬದಲಾವಣೆಗಳು ಮತ್ತು ಸುಧಾರಣೆಗಳನ್ನು ನೋಡಿ',
+        'te': 'ఇటీవలి మార్పులు మరియు ఆధ్యాత్మిక మెరుగుదలలను చూడండి',
+        'hi': 'हाल के बदलाव और सुधार देखें',
+        'ta': 'சமீபத்திய மாற்றங்கள் மற்றும் மேம்பாடுகளைப் பார்க்கவும்',
+        'ml': 'സമീപകാല മാറ്റങ്ങളും ആത്മീയ മെച്ചപ്പെടുത്തലുകളും കാണുക',
+        'mr': 'अलीकडील बदल आणि आध्यात्मिक सुधारणा पहा',
+        'en': 'View recent changes and spiritual improvements',
+      },
+    };
+    return table[key]?[lang] ?? table[key]?['en'] ?? key;
   }
 
   void _showLegalDialog(String title, String content) {

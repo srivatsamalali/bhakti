@@ -26,6 +26,7 @@ class AppConstants {
   static const String langHindi = 'hi';
   static const String langTamil = 'ta';
   static const String langMalayalam = 'ml';
+  static const String langMarathi = 'mr';
 
   static const List<String> supportedLanguages = [
     langKannada,
@@ -34,6 +35,7 @@ class AppConstants {
     langHindi,
     langTamil,
     langMalayalam,
+    langMarathi,
   ];
 
   // Storage Keys

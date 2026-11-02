@@ -36,6 +36,19 @@ class PreferencesService extends ChangeNotifier {
     return success;
   }
 
+  // --- App Version Tracking (Post-Update Prompt) ---
+  static const String keyLastSeenAppVersion = 'bhakti_last_seen_app_version';
+
+  String? getLastSeenAppVersion() {
+    return _prefs.getString(keyLastSeenAppVersion);
+  }
+
+  Future<bool> setLastSeenAppVersion(String version) async {
+    final success = await _prefs.setString(keyLastSeenAppVersion, version);
+    notifyListeners();
+    return success;
+  }
+
   // --- Devotee Persistent User ID & Sacred Recovery Passkey ---
   static const String keyDevoteePasskey = 'bhakti_devotee_recovery_passkey';
 

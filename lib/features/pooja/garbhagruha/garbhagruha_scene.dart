@@ -109,15 +109,38 @@ class SanctumArchitecturalPainter extends CustomPainter {
     required this.archwayStyle,
   });
 
+  /// Computes natural temple lighting based on Vedic hora / local time
+  static Color getCosmicTempleAmbient(Color baseAmbient) {
+    final hour = DateTime.now().hour;
+    if (hour >= 4 && hour < 6) {
+      // Brahma Muhurta (Dawn: Saffron Indigo)
+      return const Color(0xFFFF6D00);
+    } else if (hour >= 6 && hour < 11) {
+      // Pratahkaala (Morning: Warm Golden Rays)
+      return const Color(0xFFFFB300);
+    } else if (hour >= 11 && hour < 16) {
+      // Madhyahna (Noon: Radiant Solar Gold)
+      return const Color(0xFFFFD54F);
+    } else if (hour >= 16 && hour < 19) {
+      // Sandhya / Sayamkaala (Twilight: Deep Crimson Amber)
+      return const Color(0xFFE64A19);
+    } else {
+      // Ratrikaala (Night: Deep Candlelit Temple Stone)
+      return const Color(0xFFFF8F00);
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Dark Ancient Temple Stone Base Layer
+    final dynamicLight = getCosmicTempleAmbient(ambientLight);
+
+    // 1. Dark Ancient Temple Stone Base Layer with Time-of-Day Glow
     final bgPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0, -0.2),
         radius: 0.95 + (flameIllumination * 0.12),
         colors: [
-          ambientLight.withOpacity(0.38 + (flameIllumination * 0.15)),
+          dynamicLight.withOpacity(0.38 + (flameIllumination * 0.15)),
           stoneColor.withOpacity(0.7),
           const Color(0xFF090403),
           const Color(0xFF020101),
@@ -329,3 +352,64 @@ class BrassArathiLampPainter extends CustomPainter {
   bool shouldRepaint(covariant BrassArathiLampPainter oldDelegate) =>
       oldDelegate.flameFlicker != flameFlicker;
 }
+
+/// Radiant Volumetric Deity Halo / Sacred God Rays Painter
+class SanctumDeityHaloPainter extends CustomPainter {
+  final double pulse; // 0.0 .. 1.0
+  final Color haloColor;
+
+  SanctumDeityHaloPainter({
+    required this.pulse,
+    this.haloColor = const Color(0xFFFFD54F),
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.42);
+    final baseRadius = size.width * 0.38;
+    final animatedRadius = baseRadius + (pulse * 14.0);
+
+    // 1. Deep Radial Aura Core
+    final auraPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          haloColor.withOpacity(0.42 + (pulse * 0.15)),
+          haloColor.withOpacity(0.18 + (pulse * 0.08)),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: animatedRadius));
+
+    canvas.drawCircle(center, animatedRadius, auraPaint);
+
+    // 2. Radiant 24-Ray Golden Corona (God Rays)
+    const int rayCount = 24;
+    final rayPaint = Paint()
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    for (int i = 0; i < rayCount; i++) {
+      final angle = (i * 2 * math.pi / rayCount) + (pulse * 0.08);
+      final isMajor = i % 2 == 0;
+      final rayLength = (isMajor ? animatedRadius * 1.15 : animatedRadius * 0.95);
+
+      rayPaint.color = haloColor.withOpacity(isMajor ? 0.30 : 0.15);
+
+      final p1 = Offset(
+        center.dx + (baseRadius * 0.35) * math.cos(angle),
+        center.dy + (baseRadius * 0.35) * math.sin(angle),
+      );
+      final p2 = Offset(
+        center.dx + rayLength * math.cos(angle),
+        center.dy + rayLength * math.sin(angle),
+      );
+
+      canvas.drawLine(p1, p2, rayPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SanctumDeityHaloPainter oldDelegate) =>
+      oldDelegate.pulse != pulse || oldDelegate.haloColor != haloColor;
+}
+

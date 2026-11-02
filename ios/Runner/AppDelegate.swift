@@ -1,10 +1,13 @@
 import Flutter
 import UIKit
 import UserNotifications
+import AudioToolbox
 import flutter_local_notifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var impactGenerator: UIImpactFeedbackGenerator?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -17,17 +20,24 @@ import flutter_local_notifications
       UNUserNotificationCenter.current().delegate = self
     }
 
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    if let controller = window?.rootViewController as? FlutterViewController {
+      setupNativeChannels(messenger: controller.binaryMessenger)
+    }
+    return result
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    setupNativeChannels(messenger: engineBridge.applicationRegistrar.messenger())
+  }
 
-    let channel = FlutterMethodChannel(
+  private func setupNativeChannels(messenger: FlutterBinaryMessenger) {
+    let notificationChannel = FlutterMethodChannel(
       name: "com.bhakti.devotional/notifications",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+      binaryMessenger: messenger
     )
-    channel.setMethodCallHandler { [weak self] (call, callResult) in
+    notificationChannel.setMethodCallHandler { [weak self] (call, callResult) in
       if call.method == "showNativeNotification" {
         guard let args = call.arguments as? [String: Any],
               let title = args["title"] as? String,
@@ -45,6 +55,36 @@ import flutter_local_notifications
         } else {
           callResult(true)
         }
+      } else {
+        callResult(FlutterMethodNotImplemented)
+      }
+    }
+
+    let hapticChannel = FlutterMethodChannel(
+      name: "com.bhakti.devotional/haptics",
+      binaryMessenger: messenger
+    )
+    if impactGenerator == nil {
+      impactGenerator = UIImpactFeedbackGenerator(style: .heavy)
+      impactGenerator?.prepare()
+    }
+    hapticChannel.setMethodCallHandler { [weak self] (call, callResult) in
+      if call.method == "tapVibrate" {
+        self?.impactGenerator?.prepare()
+        self?.impactGenerator?.impactOccurred()
+        // AudioServicesPlaySystemSound(1520) produces prominent physical haptic feedback on iPhone
+        AudioServicesPlaySystemSound(1520)
+        callResult(true)
+      } else if call.method == "fullVibrate" || call.method == "malaCompletedVibrate" {
+        // Sustained long vibration sequence for 108 Mala completion
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+          AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.90) {
+          AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
+        callResult(true)
       } else {
         callResult(FlutterMethodNotImplemented)
       }

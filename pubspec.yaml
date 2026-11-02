@@ -2,7 +2,7 @@ name: bhakti
 description: "Bhakti – Divine Devotional Audio, Daily Shlokas, Vedic Panchanga, Sacred Wallpapers & Smart Devotional Reminders."
 publish_to: 'none'
 
-version: 1.0.33+102
+version: 1.0.35+109
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -64,6 +64,7 @@ dependencies:
   gal: ^2.3.3
   home_widget: ^0.10.0
   url_launcher: ^6.3.2
+  in_app_update: ^5.0.0
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +77,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/pooja/
+    - assets/images/deities/
     - assets/audio/
     - assets/audio/pooja/
     - assets/data/

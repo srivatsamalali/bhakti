@@ -51,7 +51,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('ಕನ್ನಡ'), findsOneWidget);
     expect(find.text('हिन्दी'), findsOneWidget);

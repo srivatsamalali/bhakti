@@ -2,6 +2,15 @@ name: Android CI
 
 on:
   workflow_dispatch:
+    inputs:
+      release_notes_en:
+        description: 'English Release Notes (bullet points of recent changes to bundle in AAB)'
+        required: false
+        default: ''
+      release_notes_kn:
+        description: 'Kannada Release Notes (ಕನ್ನಡದಲ್ಲಿ ಇತ್ತೀಚಿನ ಬದಲಾವಣೆಗಳು)'
+        required: false
+        default: ''
   push:
     branches:
       - main
@@ -159,17 +168,65 @@ jobs:
                   f_out.write(f'build_number={build_number}\n')
           "
 
-      - name: Commit & Push Version Bump
+      - name: Sync & Embed Release Notes in AAB
+        env:
+          INPUT_EN: ${{ github.event.inputs.release_notes_en }}
+          INPUT_KN: ${{ github.event.inputs.release_notes_kn }}
+        run: |
+          python3 -c "
+          import json, os, datetime
+
+          version = '${{ steps.bump_version.outputs.version }}'
+          version_name = '${{ steps.bump_version.outputs.version_name }}'
+          build_number = int('${{ steps.bump_version.outputs.build_number }}')
+
+          changes_path = 'assets/data/recent_changes.json'
+          data = {}
+          if os.path.exists(changes_path):
+              with open(changes_path, 'r', encoding='utf-8') as f:
+                  data = json.load(f)
+
+          data['version'] = version
+          data['version_name'] = version_name
+          data['build_number'] = build_number
+          data['release_date'] = datetime.datetime.now().strftime('%Y-%m-%d')
+
+          en_input = os.environ.get('INPUT_EN', '').strip()
+          kn_input = os.environ.get('INPUT_KN', '').strip()
+
+          os.makedirs('distribution/whatsnew', exist_ok=True)
+
+          if en_input:
+              en_points = [p.strip('- *') for p in en_input.split('\n') if p.strip()]
+              data['changes'] = en_points
+              data.setdefault('localized_changes', {})['en'] = en_points
+              with open('distribution/whatsnew/whatsnew-en-US', 'w', encoding='utf-8') as f:
+                  for p in en_points: f.write(f'- {p}\n')
+
+          if kn_input:
+              kn_points = [p.strip('- *') for p in kn_input.split('\n') if p.strip()]
+              data.setdefault('localized_changes', {})['kn'] = kn_points
+              with open('distribution/whatsnew/whatsnew-kn-IN', 'w', encoding='utf-8') as f:
+                  for p in kn_points: f.write(f'- {p}\n')
+
+          with open(changes_path, 'w', encoding='utf-8') as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+
+          print('✅ Release notes embedded in AAB assets for version:', version)
+          "
+
+      - name: Commit & Push Version Bump & Release Notes
         run: |
           git config --local user.name "github-actions[bot]"
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet pubspec.yaml; then
-            git add pubspec.yaml
-            git commit -m "chore: bump version to ${{ steps.bump_version.outputs.version }} [skip ci]"
+          git add pubspec.yaml assets/data/recent_changes.json distribution/whatsnew/ || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: bump version to ${{ steps.bump_version.outputs.version }} and embed release notes [skip ci]"
             git pull --rebase origin main || true
             git push origin main
           else
-            echo "Version in pubspec.yaml is already up to date, skipping commit."
+            echo "Version and release notes are already up to date, skipping commit."
           fi
 
       - name: Sync Dependencies Post-Bump
@@ -199,8 +256,10 @@ jobs:
           EOF
           echo "Release signing configuration generated successfully."
 
-      - name: Build Android App Bundle (Release)
-        run: flutter build appbundle --release
+      - name: Build Android App Bundle (Release - Optimized)
+        run: |
+          mkdir -p build/app/outputs/symbols
+          flutter build appbundle --release --obfuscate --split-debug-info=build/app/outputs/symbols
 
       - name: Verify AAB Output
         run: |
