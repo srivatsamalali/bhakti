@@ -1,31 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Songs collection: Public read and manage
+
+    // Songs collection: Public catalog read; authenticated admin writes only
     match /songs/{songId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if request.auth != null;
     }
 
-    // Categories collection: Public read and manage
+    // Categories collection: Public read; authenticated admin writes only
     match /categories/{categoryId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if request.auth != null;
     }
 
-    // App Configuration collection: Public read and manage
+    // App Configuration collection: Public read; authenticated admin writes only
     match /app_config/{configId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if request.auth != null;
     }
 
-    // Admin profiles
+    // Admin profiles: Strictly authenticated admins only
     match /admins/{adminId} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null;
     }
 
-    // Song requests collection: Public read and submit for all devotees, manage for admins
+    // Song requests: Public read & validated community submissions; admin updates/deletes
     match /song_requests/{requestId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['songTitle', 'language', 'status'])
+        && request.resource.data.songTitle is string
+        && request.resource.data.songTitle.size() > 0
+        && request.resource.data.songTitle.size() <= 160;
+      allow update, delete: if request.auth != null;
     }
   }
 }
-

@@ -2,7 +2,7 @@ name: bhakti
 description: "Bhakti – Divine Devotional Audio, Daily Shlokas, Vedic Panchanga, Sacred Wallpapers & Smart Devotional Reminders."
 publish_to: 'none'
 
-version: 1.0.36+110
+version: 1.0.37+111
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -51,12 +51,12 @@ dependencies:
   # Monetization
   google_mobile_ads: ^5.2.0
 
-  # Firebase Suite
-  firebase_core: ^3.12.1
-  cloud_firestore: ^5.6.5
-  firebase_auth: ^5.5.1
-  firebase_storage: ^12.4.4
-  firebase_analytics: ^11.4.4
+  # Firebase Suite (FlutterFire BoM 4.20.1 - eMudhra Remediated)
+  firebase_core: 4.15.1
+  cloud_firestore: 6.10.1
+  firebase_auth: 6.7.1
+  firebase_storage: 13.6.1
+  firebase_analytics: 12.6.1
   # Notifications & Background Reminders
   flutter_local_notifications: ^17.2.4
   timezone: ^0.9.4

@@ -15,6 +15,7 @@ import 'repositories/song_repository.dart';
 import 'services/ads/ad_service.dart';
 import 'services/analytics/analytics_service.dart';
 import 'services/audio/audio_player_service.dart';
+import 'services/audio/bhagavatam_speech_engine.dart';
 import 'services/audio/offline_download_service.dart';
 import 'services/notifications/devotional_reminder_service.dart';
 import 'services/panchanga/panchanga_service.dart';
@@ -119,10 +120,19 @@ class _BhaktiAppState extends State<BhaktiApp> {
           create: (_) => SongRepository(firestoreService, widget.prefsService),
         ),
         ChangeNotifierProxyProvider<SongRepository, AudioPlayerService>(
-          create: (ctx) => AudioPlayerService(widget.prefsService)..setDependencies(null, firestoreService),
+          create: (ctx) {
+            final p = AudioPlayerService(widget.prefsService)..setDependencies(null, firestoreService);
+            BhagavatamSpeechEngine.instance.setPauseBackgroundMusicHook(() async {
+              if (p.isPlaying) await p.pause();
+            });
+            return p;
+          },
           update: (ctx, songRepo, player) {
             final p = player ?? AudioPlayerService(widget.prefsService);
             p.setDependencies(songRepo, firestoreService);
+            BhagavatamSpeechEngine.instance.setPauseBackgroundMusicHook(() async {
+              if (p.isPlaying) await p.pause();
+            });
             return p;
           },
         ),

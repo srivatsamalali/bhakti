@@ -6,7 +6,7 @@ class AppConstants {
   static const String appTagline = 'Divine Music for a Better Life';
   static const String appSpiritualTagline = 'Spirituality for Everyone, Everywhere';
   static const String appUniversalPrayer = '॥ लोकाः समस्ताः सुखिनೋ ಭವಂತು ॥';
-  static const String appVersion = '1.0.10';
+  static const String appVersion = '1.0.37';
 
   // --- In-App Purchase & Subscription Feature Flag ---
   // Set to 'Y' when subscriptions should be enabled, or 'N' when disabled.

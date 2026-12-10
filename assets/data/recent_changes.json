@@ -1,8 +1,8 @@
 {
-  "version": "1.0.36+110",
-  "version_name": "1.0.36",
-  "build_number": 110,
-  "release_date": "2026-11-02",
+  "version": "1.0.37+111",
+  "version_name": "1.0.37",
+  "build_number": 111,
+  "release_date": "2026-12-03",
   "title": "What's New in Bhakti",
   "localized_titles": {
     "kn": "ಭಕ್ತಿ ಆ್ಯಪ್‌ನಲ್ಲಿ ಹೊಸದೇನಿದೆ?",
@@ -14,23 +14,23 @@
     "en": "What's New in Bhakti"
   },
   "changes": [
-    "Srimad Bhagavatha Mahapurana: Complete 12 Skandhas, 335 Adhyayas, daily Parayana shlokas, and translations.",
-    "Authentic Vedic Chanting: Grammatical Sandhi/conjunction resolution, avagraha smoothing, and devotional Bhava emotion engine.",
-    "Deity Bifurcation & Sacred Imagery: Accurate song categorizations and authentic Lord Maha Vishnu sacred image.",
-    "Automatic In-App Updates & Smoother Audio: Direct in-app updates and uninterrupted devotional background playback."
+    "Natural Expressive Devotional Voice: Punctuation pauses, question/emotion intonation & native-language Bhagavad Gita meaning audio.",
+    "Complete 335-Adhyaya Srimad Bhagavatha Parayana: Live shlokas, speed control (0.85x–1.15x) & saved bookmark.",
+    "Crisp Mobile UI & Font Memory: Fixed player bar/card layouts across 7 Indian languages with persistent font scaling.",
+    "Security Hardening: Updated Flutter 3.47.9 & FlutterFire BoM 4.20.1 with eMudhra CA certificate remediation."
   ],
   "localized_changes": {
     "en": [
-      "Srimad Bhagavatha Mahapurana: Complete 12 Skandhas, 335 Adhyayas, daily Parayana shlokas, and translations.",
-      "Authentic Vedic Chanting: Grammatical Sandhi/conjunction resolution, avagraha smoothing, and devotional Bhava emotion engine.",
-      "Deity Bifurcation & Sacred Imagery: Accurate song categorizations and authentic Lord Maha Vishnu sacred image.",
-      "Automatic In-App Updates & Smoother Audio: Direct in-app updates and uninterrupted devotional background playback."
+      "Natural Expressive Devotional Voice: Punctuation pauses, question/emotion intonation & native-language Bhagavad Gita meaning audio.",
+      "Complete 335-Adhyaya Srimad Bhagavatha Parayana: Live shlokas, speed control (0.85x–1.15x) & saved bookmark.",
+      "Crisp Mobile UI & Font Memory: Fixed player bar/card layouts across 7 Indian languages with persistent font scaling.",
+      "Security Hardening: Updated Flutter 3.47.9 & FlutterFire BoM 4.20.1 with eMudhra CA certificate remediation."
     ],
     "kn": [
-      "ಶ್ರೀಮದ್ಭಾಗವತ ಮಹಾಪುರಾಣ: ದ್ವಾದಶ ಸ್ಕಂಧಗಳು, ೩೩೫ ಅಧ್ಯಾಯಗಳು, ನಿತ್ಯ ಪಾರಾಯಣ ಶ್ಲೋಕಗಳು ಮತ್ತು ಭಾವಾರ್ಥಗಳು.",
-      "ಶುದ್ಧ ಶ್ಲೋಕ ಪಠಣ: ಸಂಧಿ ಶುದ್ಧತೆ, ಅವಗ್ರಹ ಉಚ್ಛಾರಣೆ ಮತ್ತು ಭಕ್ತಿಯ ಭಾವ ತುಂಬಿದ ಧ್ವನಿ ಸೌಲಭ್ಯ.",
-      "ದೇವರ ಹಾಡುಗಳ ನಿಖರ ವಿಂಗಡಣೆ: ದೇವತೆಗಳ ಹಾಡುಗಳ ಸ್ಪಷ್ಟ ವರ್ಗೀಕರಣ ಮತ್ತು ಶ್ರೀ ಮಹಾವಿಷ್ಣುವಿನ ಪವಿತ್ರ ಚಿತ್ರ.",
-      "ಸ್ವಯಂಚಾಲಿತ ಆ್ಯಪ್ ಅಪ್‌ಡೇಟ್: ಆ್ಯಪ್‌ನಲ್ಲೇ ಸುಲಭ ಅಪ್‌ಡೇಟ್ ಮತ್ತು ನಿರಂತರ ಭಕ್ತಿ ಗೀತೆಗಳ ಆಲಿಸುವಿಕೆ."
+      "ಸಹಜ, ಭಾವಪೂರ್ಣ ಶ್ರವಣ ಸೌಲಭ್ಯ: ವಿರಾಮ ಚಿಹ್ನೆಗಳೊಂದಿಗೆ ಭಗವದ್ಗೀತೆ, ಭಾಗವತ ಹಾಗೂ ದೈನಂದಿನ ಶ್ಲೋಕಗಳ ಮಾತೃಭಾಷಾ ವಾಚನ.",
+      "ಸಂಪೂರ್ಣ ಶ್ರೀಮದ್ಭಾಗವತ ಪಾರಾಯಣ: ೩೩೫ ಅಧ್ಯಾಯಗಳು, ವೇಗ ನಿಯಂತ್ರಣ (0.85x–1.15x) ಹಾಗೂ ಬುಕ್‌ಮಾರ್ಕ್ ಸೌಲಭ್ಯ.",
+      "ಸ್ಪಷ್ಟ ಯುಐ ಹಾಗೂ ಅಕ್ಷರ ಗಾತ್ರ ಉಳಿಕೆ: ಕನ್ನಡ ಸೇರಿದಂತೆ ಎಲ್ಲಾ ೭ ಭಾರತೀಯ ಭಾಷೆಗಳಲ್ಲಿ ಸುಲಭ ಓದು.",
+      "ಭದ್ರತಾ ನವೀಕರಣ: ಇತ್ತೀಚಿನ ಭದ್ರತಾ ಮಾನದಂಡಗಳಿಗೆ ಅನುಗುಣವಾಗಿ ಸುರಕ್ಷಿತ ಆವೃತ್ತಿ."
     ]
   }
 }

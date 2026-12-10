@@ -29,8 +29,10 @@ class AuthService extends ChangeNotifier {
     final cleanUser = username.trim().toLowerCase();
     final cleanPass = password.trim();
 
-    // Check development / local configured credentials
-    final isDevMatch = (cleanUser == AppConstants.defaultAdminUser) &&
+    // Check development / explicitly configured local admin credentials
+    final isLocalAllowed = !kReleaseMode || _prefs.hasCustomAdminPassword();
+    final isDevMatch = isLocalAllowed &&
+        (cleanUser == AppConstants.defaultAdminUser) &&
         _prefs.verifyAdminPassword(cleanPass);
 
     if (isDevMatch) {

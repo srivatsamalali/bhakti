@@ -10,6 +10,7 @@ import '../ads/ad_service.dart';
 import '../firebase/firestore_service.dart';
 import '../preferences/preferences_service.dart';
 import '../widgets/home_widget_service.dart';
+import 'bhagavatam_speech_engine.dart';
 
 enum SleepTimerDuration {
   off,
@@ -227,6 +228,7 @@ class AudioPlayerService extends ChangeNotifier {
       if (initialPosition != null && initialPosition > Duration.zero) {
         await _player.seek(initialPosition);
       }
+      await BhagavatamSpeechEngine.instance.stop();
       await _player.play();
       HomeWidgetService.updateCurrentPlayingSong(song, isPlaying: true);
       notifyListeners();
@@ -237,6 +239,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> resume() async {
+    await BhagavatamSpeechEngine.instance.stop();
     await _player.play();
     if (_currentSong != null) {
       HomeWidgetService.updateCurrentPlayingSong(_currentSong!, isPlaying: true);

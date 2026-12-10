@@ -9,36 +9,117 @@ import '../../bhagavata/bhagavatam_screen.dart';
 
 /// Compact, royal sanctum tile on the Home page for "Sri mad-bhagavatha".
 /// Seamlessly matches DailyPanchangaCard & DailyShlokaCard styling.
-/// Tapping anywhere on the tile navigates directly to the full BhagavatamScreen.
+/// Tapping anywhere on the tile navigates directly to the full BhagavatamScreen
+/// (resuming the last-read Skandha bookmark if present).
 class SrimadBhagavathaSection extends StatelessWidget {
   const SrimadBhagavathaSection({super.key});
+
+  static String _localizedTitle(String lang) {
+    switch (lang) {
+      case 'kn':
+        return 'ಶ್ರೀಮದ್ಭಾಗವತ ಮಹಾಪುರಾಣ';
+      case 'te':
+        return 'శ్రీమద్భాగవత మహాపురాణము';
+      case 'hi':
+      case 'mr':
+        return 'श्रीमद्भागवत महापुराण';
+      case 'ta':
+        return 'ஸ்ரீமத் பாகவத மகாபுராணம்';
+      case 'ml':
+        return 'ശ്രീമദ്ഭാഗവത മഹാപുരാണം';
+      default:
+        return 'Sri Mad-Bhagavatha';
+    }
+  }
+
+  static String _localizedSubtitle(String lang) {
+    switch (lang) {
+      case 'kn':
+        return 'ದ್ವಾದಶ ಸ್ಕಂಧಗಳು • ೩೩೫ ಅಧ್ಯಾಯಗಳು • ೧೮,೦೦೦ ಶ್ಲೋಕಗಳು';
+      case 'te':
+        return 'ద్వాదశ స్కంధములు • 335 అధ్యాయాలు • 18,000 శ్లోకాలు';
+      case 'hi':
+      case 'mr':
+        return 'द्वादश स्कन्ध • ३३५ अध्याय • १८,००० श्लोक';
+      case 'ta':
+        return '12 ஸ்கந்தங்கள் • 335 அத்தியாயங்கள் • 18,000 சுலோகங்கள்';
+      case 'ml':
+        return '12 സ്കന്ധങ്ങൾ • 335 അധ്യായങ്ങൾ • 18,000 ശ്ലോകങ്ങൾ';
+      default:
+        return '12 Skandhas • 335 Adhyayas • 18,000 Verses';
+    }
+  }
+
+  static String _localizedHintPrefix(String lang) {
+    switch (lang) {
+      case 'kn':
+        return 'ಇಂದಿನ ಪಾರಾಯಣ';
+      case 'te':
+        return 'నేటి పారాయణం';
+      case 'hi':
+      case 'mr':
+        return 'आज का पारायण';
+      case 'ta':
+        return 'இன்றைய பாராயணம்';
+      case 'ml':
+        return 'ഇന്നത്തെ പാരായണം';
+      default:
+        return 'Today’s Parayana';
+    }
+  }
+
+  static String _localizedAction(String lang) {
+    switch (lang) {
+      case 'kn':
+        return 'ದರ್ಶನ';
+      case 'te':
+        return 'దర్శనం';
+      case 'hi':
+      case 'mr':
+        return 'दर्शन';
+      case 'ta':
+        return 'தரிசனம்';
+      case 'ml':
+        return 'ദർശനം';
+      default:
+        return 'Open';
+    }
+  }
+
+  static String _localizedResumeLabel(String lang, int skandha, int? adhyaya) {
+    final hasCh = adhyaya != null && adhyaya > 0;
+    switch (lang) {
+      case 'kn':
+        return hasCh ? 'ಮುಂದುವರಿಸಿ: ಸ್ಕಂಧ $skandha • ಅಧ್ಯಾಯ $adhyaya' : 'ಮುಂದುವರಿಸಿ: ಸ್ಕಂಧ $skandha';
+      case 'te':
+        return hasCh ? 'కొనసాగించు: స్కంధం $skandha • అధ్యాయం $adhyaya' : 'కొనసాగించు: స్కంధం $skandha';
+      case 'hi':
+      case 'mr':
+        return hasCh ? 'जारी रखें: स्कन्ध $skandha • अध्याय $adhyaya' : 'जारी रखें: स्कन्ध $skandha';
+      case 'ta':
+        return hasCh ? 'தொடரவும்: ஸ்கந்தம் $skandha • அத்தியாயம் $adhyaya' : 'தொடரவும்: ஸ்கந்தம் $skandha';
+      case 'ml':
+        return hasCh ? 'തുടരുക: സ്കന്ധം $skandha • അധ്യായം $adhyaya' : 'തുടരുക: സ്കന്ധം $skandha';
+      default:
+        return hasCh ? 'Continue: Canto $skandha • Ch. $adhyaya' : 'Continue: Canto $skandha';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final prefs = context.watch<PreferencesService>();
     final currentLang = prefs.getSelectedLanguage();
+    final bookmarkedSkandha = prefs.getBhagavatamLastSkandha();
+    final bookmarkedAdhyaya = prefs.getBhagavatamLastAdhyaya();
     final templeTheme = TempleTheme.fromId(prefs.getTempleThemeId());
     final todayShloka = SrimadBhagavatamService.getTodayShloka();
 
-    final title = currentLang == 'kn'
-        ? 'ಶ್ರೀಮದ್ಭಾಗವತ ಮಹಾಪುರಾಣ'
-        : currentLang == 'te'
-            ? 'శ్రీమద్భాగవత మహాపురాణము'
-            : currentLang == 'hi'
-                ? 'श्रीमद्भागवत महापुराण'
-                : currentLang == 'ta'
-                    ? 'ஸ்ரீமத் பாகவத மகாபுராணம்'
-                    : 'Sri Mad-Bhagavatha';
-
-    final subtitle = currentLang == 'kn'
-        ? 'ದ್ವಾದಶ ಸ್ಕಂಧಗಳು • ೩೩೫ ಅಧ್ಯಾಯಗಳು • ೧೮,೦೦೦ ಶ್ಲೋಕಗಳು'
-        : currentLang == 'te'
-            ? 'ద్వాదశ స్కంధములు • 335 అధ్యాయాలు'
-            : currentLang == 'hi'
-                ? 'द्वादश स्कन्ध • ३३५ अध्याय'
-                : '12 Skandhas • 335 Adhyayas • 18,000 Verses';
-
+    final title = _localizedTitle(currentLang);
+    final subtitle = _localizedSubtitle(currentLang);
     final todayHint = todayShloka.significance ?? todayShloka.getReference(currentLang);
+    final hintLine = bookmarkedSkandha != null
+        ? _localizedResumeLabel(currentLang, bookmarkedSkandha, bookmarkedAdhyaya)
+        : '${_localizedHintPrefix(currentLang)}: $todayHint';
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -74,7 +155,10 @@ class SrimadBhagavathaSection extends StatelessWidget {
               HapticFeedback.mediumImpact();
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => const BhagavatamScreen(),
+                  builder: (_) => BhagavatamScreen(
+                    initialSkandha: bookmarkedSkandha ?? 1,
+                    initialAdhyaya: bookmarkedAdhyaya,
+                  ),
                 ),
               );
             },
@@ -83,7 +167,6 @@ class SrimadBhagavathaSection extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  // 1. Sacred Scripture Icon Pill
                   Container(
                     width: 44,
                     height: 44,
@@ -103,30 +186,21 @@ class SrimadBhagavathaSection extends StatelessWidget {
                       child: Text('📜', style: TextStyle(fontSize: 20)),
                     ),
                   ),
-
                   const SizedBox(width: 14),
-
-                  // 2. Title, Subtitle & Today's Highlight
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: templeTheme.primaryColor,
-                                  letterSpacing: 0.1,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: templeTheme.primaryColor,
+                            letterSpacing: 0.1,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -142,10 +216,13 @@ class SrimadBhagavathaSection extends StatelessWidget {
                         const SizedBox(height: 3),
                         Row(
                           children: [
-                            const Text('✨ ', style: TextStyle(fontSize: 10)),
+                            Text(
+                              bookmarkedSkandha != null ? '🔖 ' : '✨ ',
+                              style: const TextStyle(fontSize: 10),
+                            ),
                             Expanded(
                               child: Text(
-                                'ಇಂದಿನ ಪಾರಾಯಣ: $todayHint',
+                                hintLine,
                                 style: const TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
@@ -160,10 +237,7 @@ class SrimadBhagavathaSection extends StatelessWidget {
                       ],
                     ),
                   ),
-
                   const SizedBox(width: 8),
-
-                  // 3. Navigation Arrow Pill
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                     decoration: BoxDecoration(
@@ -175,7 +249,7 @@ class SrimadBhagavathaSection extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          currentLang == 'kn' ? 'ದರ್ಶನ' : 'Open',
+                          _localizedAction(currentLang),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,

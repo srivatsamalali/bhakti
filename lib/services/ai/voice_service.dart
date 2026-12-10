@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'language_detector.dart';
+import '../audio/bhagavatam_speech_engine.dart';
 
 enum VoiceListeningState {
   idle,
@@ -14,7 +13,6 @@ enum VoiceListeningState {
 
 class VoiceService extends ChangeNotifier {
   final SpeechToText _speech = SpeechToText();
-  final FlutterTts _tts = FlutterTts();
 
   bool _isSpeechAvailable = false;
   VoiceListeningState _listeningState = VoiceListeningState.idle;
@@ -28,18 +26,7 @@ class VoiceService extends ChangeNotifier {
   bool get isListening => _listeningState == VoiceListeningState.listening;
 
   VoiceService() {
-    _initTts();
-  }
-
-  Future<void> _initTts() async {
-    try {
-      await _tts.setVolume(1.0);
-      await _tts.setPitch(1.0);
-      await _tts.setSpeechRate(0.5);
-      await _tts.awaitSpeakCompletion(true);
-    } catch (e) {
-      debugPrint('TTS init notice: $e');
-    }
+    BhagavatamSpeechEngine.instance.init();
   }
 
   /// Initialize speech recognition engine
@@ -131,13 +118,15 @@ class VoiceService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Speak devotional text in requested language with auto locale matching
+  /// Speak devotional AI text with human punctuation pauses, warmth, and best regional voice.
   Future<void> speakText(String text, String langCode) async {
     if (text.trim().isEmpty) return;
     try {
-      final locale = AiLanguage.getSpeechLocale(langCode);
-      await _tts.setLanguage(locale);
-      await _tts.speak(text);
+      await BhagavatamSpeechEngine.instance.speakConversational(
+        id: 'bhakti_ai_voice',
+        text: text,
+        targetLang: langCode,
+      );
     } catch (e) {
       debugPrint('TTS speak notice: $e');
     }
@@ -146,14 +135,14 @@ class VoiceService extends ChangeNotifier {
   /// Stop active TTS speech
   Future<void> stopSpeaking() async {
     try {
-      await _tts.stop();
+      await BhagavatamSpeechEngine.instance.stop();
     } catch (_) {}
   }
 
   @override
   void dispose() {
     _speech.stop();
-    _tts.stop();
+    BhagavatamSpeechEngine.instance.stop();
     super.dispose();
   }
 }

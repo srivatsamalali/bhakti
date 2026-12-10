@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
 import '../translation/song_translation_service.dart';
@@ -149,15 +150,15 @@ class BhagavatamSkandha {
   });
 
   String getName(String lang) {
-    return name[lang] ?? name['kn'] ?? name['en'] ?? 'Skandha $number';
+    return name[lang] ?? name['en'] ?? name['kn'] ?? 'Skandha $number';
   }
 
   String getTheme(String lang) {
-    return leelaTheme[lang] ?? leelaTheme['kn'] ?? leelaTheme['en'] ?? '';
+    return leelaTheme[lang] ?? leelaTheme['en'] ?? leelaTheme['kn'] ?? '';
   }
 
   String getSummary(String lang) {
-    return summary[lang] ?? summary['kn'] ?? summary['en'] ?? '';
+    return summary[lang] ?? summary['en'] ?? summary['kn'] ?? '';
   }
 }
 
@@ -165,6 +166,7 @@ class BhagavatamSkandha {
 /// with multi-language support, daily rotating shlokas, and persistent caching.
 class SrimadBhagavatamService {
   static final Map<String, BhagavatamShloka> _memoryCache = {};
+  static final Map<String, List<BhagavatamShloka>> _chapterCache = {};
 
   /// Canonical definitions for all 12 Skandhas
   static const List<BhagavatamSkandha> skandhas = [
@@ -789,6 +791,23 @@ class SrimadBhagavatamService {
     return curatedShlokas.where((s) => s.skandha == skandhaNumber).toList();
   }
 
+  /// Filters curated shlokas by search query (across reference, significance, verse, and meaning)
+  static List<BhagavatamShloka> filterShlokas(
+    List<BhagavatamShloka> source,
+    String query,
+    String lang,
+  ) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return source;
+    return source.where((s) {
+      return s.getReference(lang).toLowerCase().contains(q) ||
+          (s.significance?.toLowerCase().contains(q) ?? false) ||
+          s.sanskrit.toLowerCase().contains(q) ||
+          s.getVerse(lang).toLowerCase().contains(q) ||
+          s.getMeaning(lang).toLowerCase().contains(q);
+    }).toList();
+  }
+
   /// Returns canonical Adhyayas (Chapters) for a specific Skandha
   static List<BhagavatamAdhyaya> getAdhyayasForSkandha(int skandhaNumber) {
     final skandha = getSkandha(skandhaNumber);
@@ -803,14 +822,20 @@ class SrimadBhagavatamService {
       final title = info != null
           ? {
               'kn': 'ಅಧ್ಯಾಯ $adhyayaNum • ${info['kn']!}',
-              'te': 'అధ్యాయం $adhyayaNum • ${info['te'] ?? info['kn']!}',
-              'hi': 'अध्याय $adhyayaNum • ${info['hi'] ?? info['kn']!}',
+              'te': 'అధ్యాయం $adhyayaNum • ${info['te'] ?? info['en'] ?? info['kn']!}',
+              'hi': 'अध्याय $adhyayaNum • ${info['hi'] ?? info['en'] ?? info['kn']!}',
+              'mr': 'अध्याय $adhyayaNum • ${info['hi'] ?? info['en'] ?? info['kn']!}',
+              'ta': 'அத்தியாயம் $adhyayaNum • ${info['ta'] ?? info['en']!}',
+              'ml': 'അധ്യായം $adhyayaNum • ${info['ml'] ?? info['en']!}',
               'en': 'Chapter $adhyayaNum • ${info['en'] ?? "Chapter $adhyayaNum"}',
             }
           : {
               'kn': 'ಅಧ್ಯಾಯ $adhyayaNum • ಪಾವನ ಚರಿತ್ರೆ',
               'te': 'అధ్యాయం $adhyayaNum • పావన చరిత్ర',
               'hi': 'अध्याय $adhyayaNum • पावन चरित्र',
+              'mr': 'अध्याय $adhyayaNum • पावन चरित्र',
+              'ta': 'அத்தியாயம் $adhyayaNum • புனித வரலாறு',
+              'ml': 'അധ്യായം $adhyayaNum • പാവന ചരിതം',
               'en': 'Chapter $adhyayaNum • Sacred Discourse',
             };
 
@@ -821,6 +846,9 @@ class SrimadBhagavatamService {
             }
           : {
               'kn': '${skandha.getName('kn')} ಲೀಲಾ ನಿರೂಪಣೆ',
+              'hi': '${skandha.getName('hi')} लीला',
+              'te': '${skandha.getName('te')} లీల',
+              'ta': '${skandha.getName('ta')} லீலை',
               'en': '${skandha.sanskritName} Chapter $adhyayaNum',
             };
 
@@ -1012,6 +1040,207 @@ class SrimadBhagavatamService {
     final fallback = getTodayShloka();
     _memoryCache[key] = fallback;
     return fallback;
+  }
+
+  static int _parseVerseNumber(dynamic rawVerse) {
+    final str = (rawVerse ?? '1').toString().trim();
+    final match = RegExp(r'\d+').firstMatch(str);
+    return match != null ? (int.tryParse(match.group(0)!) ?? 1) : 1;
+  }
+
+  /// Parses chapter JSON list from gita/Datasets ("With Purport" or "verse_texts" schemas).
+  static List<BhagavatamShloka> parseChapterJson({
+    required int skandha,
+    required int adhyaya,
+    required List<dynamic> items,
+  }) {
+    final curatedMap = <int, BhagavatamShloka>{
+      for (final s in curatedShlokas)
+        if (s.skandha == skandha && s.adhyaya == adhyaya) s.verse: s,
+    };
+
+    final result = <BhagavatamShloka>[];
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final verseLabel = (raw['verse'] ?? raw['verse_id'] ?? '').toString().trim();
+      final verseNum = _parseVerseNumber(verseLabel);
+
+      if (curatedMap.containsKey(verseNum)) {
+        result.add(curatedMap[verseNum]!);
+        continue;
+      }
+
+      final devanagari = (raw['devanagari'] ?? '').toString().trim();
+      final iast = (raw['english_devnagari'] ?? '').toString().trim();
+      final translation = (raw['translation'] ?? raw['text'] ?? '').toString().trim();
+      final purport = (raw['purport'] ?? '').toString().trim();
+
+      if (devanagari.isEmpty && translation.isEmpty) continue;
+
+      final sanskritText = devanagari.isNotEmpty ? devanagari : iast;
+      final rangeTag = verseLabel.contains('-') ? 'Verses $verseLabel' : null;
+
+      result.add(
+        BhagavatamShloka(
+          id: 'sb_${skandha}_${adhyaya}_$verseNum',
+          skandha: skandha,
+          adhyaya: adhyaya,
+          verse: verseNum,
+          sanskrit: sanskritText,
+          verseByLang: {
+            'sa': sanskritText,
+            if (iast.isNotEmpty) 'en': iast,
+          },
+          meaningByLang: {
+            if (translation.isNotEmpty) 'en': translation,
+          },
+          commentary: purport.isNotEmpty ? {'en': purport} : null,
+          significance: rangeTag,
+        ),
+      );
+    }
+
+    // Ensure any curated verses not matched by number are still included in sorted order
+    final existingVerses = result.map((e) => e.verse).toSet();
+    for (final curated in curatedMap.values) {
+      if (!existingVerses.contains(curated.verse)) {
+        result.add(curated);
+      }
+    }
+    result.sort((a, b) => a.verse.compareTo(b.verse));
+    return result;
+  }
+
+  /// Fetches all verses for any Skandha & Adhyaya (1..335) with SharedPreferences offline cache.
+  static Future<List<BhagavatamShloka>> fetchAdhyayaShlokas({
+    required int skandha,
+    required int adhyaya,
+    http.Client? client,
+  }) async {
+    final cacheKey = 'sb_ch_${skandha}_$adhyaya';
+    if (_chapterCache.containsKey(cacheKey) && _chapterCache[cacheKey]!.isNotEmpty) {
+      return _chapterCache[cacheKey]!;
+    }
+
+    final curatedForChapter = curatedShlokas
+        .where((s) => s.skandha == skandha && s.adhyaya == adhyaya)
+        .toList();
+
+    final prefs = await SharedPreferences.getInstance();
+    final prefKey = 'bhagavatam_chapter_v1_${skandha}_$adhyaya';
+    try {
+      final cachedRaw = prefs.getString(prefKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final decoded = jsonDecode(cachedRaw) as List<dynamic>;
+        final parsed = decoded
+            .whereType<Map>()
+            .map((e) => BhagavatamShloka.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (parsed.isNotEmpty) {
+          _chapterCache[cacheKey] = parsed;
+          return parsed;
+        }
+      }
+    } catch (e) {
+      debugPrint('[SrimadBhagavatamService] Chapter cache read error: $e');
+    }
+
+    final httpClient = client ?? http.Client();
+    final ownsClient = client == null;
+    try {
+      final primaryUri = Uri.parse(
+        'https://raw.githubusercontent.com/gita/Datasets/main/srimad-bhagavatam/With%20Purport/Canto%20$skandha/chapter$adhyaya.json',
+      );
+      var response = await httpClient
+          .get(primaryUri, headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode != 200) {
+        final fallbackUri = Uri.parse(
+          'https://raw.githubusercontent.com/gita/Datasets/main/srimad-bhagavatam/verse_texts/Canto_$skandha/chapter_$adhyaya.json',
+        );
+        response = await httpClient
+            .get(fallbackUri, headers: {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 8));
+      }
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+        if (decoded is List) {
+          final parsed = parseChapterJson(
+            skandha: skandha,
+            adhyaya: adhyaya,
+            items: decoded,
+          );
+          if (parsed.isNotEmpty) {
+            _chapterCache[cacheKey] = parsed;
+            await prefs.setString(
+              prefKey,
+              jsonEncode(parsed.map((e) => e.toJson()).toList()),
+            );
+            return parsed;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[SrimadBhagavatamService] Chapter fetch error ($skandha.$adhyaya): $e');
+    } finally {
+      if (ownsClient) {
+        httpClient.close();
+      }
+    }
+
+    return curatedForChapter;
+  }
+
+  /// Translates an English shloka meaning into targetLang (e.g. kn/te/hi/ta/ml/mr) in safe chunks.
+  static Future<BhagavatamShloka> localizeShlokaMeaning(
+    BhagavatamShloka shloka,
+    String targetLang,
+  ) async {
+    if (targetLang == 'en' || targetLang == 'sa') return shloka;
+    final existing = shloka.meaningByLang[targetLang];
+    if (existing != null && existing.isNotEmpty) return shloka;
+
+    final enText = shloka.getMeaning('en');
+    if (enText.isEmpty) return shloka;
+
+    // Split long prose safely at sentence boundaries (MyMemory works reliably <= 450 chars per call)
+    final chunks = <String>[];
+    if (enText.length <= 450) {
+      chunks.add(enText);
+    } else {
+      final sentences = enText.split(RegExp(r'(?<=[.!?])\s+'));
+      final buffer = StringBuffer();
+      for (final sentence in sentences) {
+        if (buffer.length + sentence.length + 1 > 450 && buffer.isNotEmpty) {
+          chunks.add(buffer.toString().trim());
+          buffer.clear();
+        }
+        if (sentence.length > 450) {
+          chunks.add(sentence.substring(0, 450));
+        } else {
+          if (buffer.isNotEmpty) buffer.write(' ');
+          buffer.write(sentence);
+        }
+      }
+      if (buffer.isNotEmpty) {
+        chunks.add(buffer.toString().trim());
+      }
+    }
+
+    final translatedParts = <String>[];
+    for (final chunk in chunks) {
+      final translated = await SongTranslationService.instance.translate(chunk, targetLang);
+      translatedParts.add(translated);
+    }
+
+    final combined = translatedParts.join(' ').trim();
+    if (combined.isEmpty || combined == enText) return shloka;
+
+    final updatedMeanings = Map<String, String>.from(shloka.meaningByLang);
+    updatedMeanings[targetLang] = combined;
+    return shloka.copyWith(meaningByLang: updatedMeanings);
   }
 }
 

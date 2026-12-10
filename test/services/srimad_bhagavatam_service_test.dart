@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bhakti/core/constants/app_constants.dart';
 import 'package:bhakti/services/wisdom/srimad_bhagavatam_service.dart';
@@ -72,6 +75,75 @@ void main() {
       expect(shloka.adhyaya, equals(9));
       expect(shloka.verse, equals(33));
       expect(shloka.getMeaning('kn'), contains('ಸೃಷ್ಟಿಗೆ ಮುಂಚೆ ಕೇವಲ ನಾನೊಬ್ಬನೇ ಇದ್ದೆನು'));
+    });
+
+    test('filterShlokas matches queries across Sanskrit, meaning, and significance', () {
+      final sk2Shlokas = SrimadBhagavatamService.getShlokasForSkandha(2);
+      final filtered = SrimadBhagavatamService.filterShlokas(sk2Shlokas, 'Chatushloki', 'en');
+      expect(filtered, isNotEmpty);
+
+      final emptyFilter = SrimadBhagavatamService.filterShlokas(sk2Shlokas, 'nonexistent_xyz', 'en');
+      expect(emptyFilter, isEmpty);
+    });
+
+    test('parseChapterJson handles remote chapter schema, verse ranges, and curated merge', () {
+      final parsed = SrimadBhagavatamService.parseChapterJson(
+        skandha: 1,
+        adhyaya: 1,
+        items: [
+          {
+            'verse': '1',
+            'devanagari': 'Remote 1',
+            'english_devnagari': 'Remote 1 IAST',
+            'translation': 'Remote translation',
+          },
+          {
+            'verse': '4-5',
+            'devanagari': 'नैमिषेऽनिमिषक्षेत्रे',
+            'english_devnagari': 'naimiṣe ’nimiṣa-kṣetre',
+            'translation': 'Once upon a time in Naimisaranya...',
+          },
+        ],
+      );
+
+      // Verse 1 should keep the handcrafted curated verse with Kannada meaning
+      final v1 = parsed.firstWhere((v) => v.verse == 1);
+      expect(v1.getMeaning('kn'), isNotEmpty);
+
+      // Verse range 4-5 should be parsed with significance label
+      final v4 = parsed.firstWhere((v) => v.verse == 4);
+      expect(v4.significance, equals('Verses 4-5'));
+      expect(v4.getMeaning('en'), contains('Naimisaranya'));
+    });
+
+    test('fetchAdhyayaShlokas fetches remote chapter JSON and caches in SharedPreferences', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode([
+            {
+              'verse': '1',
+              'devanagari': 'श्रीशुक उवाच',
+              'english_devnagari': 'śrī-śuka uvāca',
+              'translation': 'Sri Sukadeva Gosvami said...',
+            },
+          ]),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final shlokas = await SrimadBhagavatamService.fetchAdhyayaShlokas(
+        skandha: 3,
+        adhyaya: 2,
+        client: mockClient,
+      );
+      expect(shlokas.length, equals(1));
+      expect(shlokas.first.sanskrit, equals('श्रीशुक उवाच'));
+      expect(shlokas.first.getMeaning('en'), contains('Sukadeva'));
+
+      // Verify persistence in SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('bhagavatam_chapter_v1_3_2'), isNotNull);
     });
   });
 }

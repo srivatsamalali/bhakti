@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/temple_theme.dart';
+import '../../../services/audio/bhagavatam_speech_engine.dart';
 import '../../../services/preferences/preferences_service.dart';
 import '../../../services/wisdom/daily_wisdom_service.dart';
 
@@ -20,71 +20,82 @@ class DailyShlokaCard extends StatefulWidget {
 
 class _DailyShlokaCardState extends State<DailyShlokaCard> {
   final GlobalKey<State<InteractiveFlowerOffering>> _offeringKey = GlobalKey();
-  final FlutterTts _flutterTts = FlutterTts();
   bool _isPlayingAudio = false;
+  bool _isPlayingMeaning = false;
   bool _isExpanded = false;
+  String? _lastLang;
 
   @override
   void initState() {
     super.initState();
-    _initTts();
-  }
-
-  void _initTts() {
-    _flutterTts.setCompletionHandler(() {
-      if (mounted) setState(() => _isPlayingAudio = false);
-    });
-    _flutterTts.setCancelHandler(() {
-      if (mounted) setState(() => _isPlayingAudio = false);
-    });
-    _flutterTts.setErrorHandler((_) {
-      if (mounted) setState(() => _isPlayingAudio = false);
-    });
+    BhagavatamSpeechEngine.instance.init();
   }
 
   @override
   void dispose() {
-    _flutterTts.stop();
+    if (_isPlayingAudio || _isPlayingMeaning) {
+      BhagavatamSpeechEngine.instance.stop();
+    }
     super.dispose();
   }
 
   Future<void> _togglePlayShloka(String text, String lang) async {
     if (_isPlayingAudio) {
-      await _flutterTts.stop();
+      await BhagavatamSpeechEngine.instance.stop();
       if (mounted) setState(() => _isPlayingAudio = false);
       return;
     }
 
-    try {
-      setState(() => _isPlayingAudio = true);
-      String ttsLang = 'sa-IN';
-      if (lang == 'kn') {
-        ttsLang = 'kn-IN';
-      } else if (lang == 'te') {
-        ttsLang = 'te-IN';
-      } else if (lang == 'hi') {
-        ttsLang = 'hi-IN';
-      } else if (lang == 'ta') {
-        ttsLang = 'ta-IN';
-      } else if (lang == 'ml') {
-        ttsLang = 'ml-IN';
-      } else if (lang == 'en') {
-        ttsLang = 'en-IN';
-      }
+    setState(() {
+      _isPlayingMeaning = false;
+      _isPlayingAudio = true;
+    });
+    await BhagavatamSpeechEngine.instance.chantVerse(
+      id: 'daily_shloka_home',
+      verseText: text,
+      targetLang: lang,
+      bhava: BhavaEmotion.sharanagati,
+      onComplete: () {
+        if (mounted) setState(() => _isPlayingAudio = false);
+      },
+    );
+  }
 
-      await _flutterTts.setLanguage(ttsLang);
-      await _flutterTts.setSpeechRate(0.38); // Gentle sacred chanting pace
-      await _flutterTts.setPitch(0.95);
-      await _flutterTts.speak(text);
-    } catch (_) {
-      if (mounted) setState(() => _isPlayingAudio = false);
+  Future<void> _togglePlayMeaning(String meaningText, String lang) async {
+    if (_isPlayingMeaning) {
+      await BhagavatamSpeechEngine.instance.stop();
+      if (mounted) setState(() => _isPlayingMeaning = false);
+      return;
     }
+    if (meaningText.trim().isEmpty) return;
+
+    setState(() {
+      _isPlayingAudio = false;
+      _isPlayingMeaning = true;
+    });
+    await BhagavatamSpeechEngine.instance.narrateMeaning(
+      id: 'daily_shloka_home',
+      meaningText: meaningText,
+      targetLang: lang,
+      bhava: BhavaEmotion.sharanagati,
+      onComplete: () {
+        if (mounted) setState(() => _isPlayingMeaning = false);
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final prefs = context.watch<PreferencesService>();
     final currentLang = prefs.getSelectedLanguage();
+    if (_lastLang != null && _lastLang != currentLang) {
+      if (_isPlayingAudio || _isPlayingMeaning) {
+        BhagavatamSpeechEngine.instance.stop();
+        _isPlayingAudio = false;
+        _isPlayingMeaning = false;
+      }
+    }
+    _lastLang = currentLang;
     final templeTheme = TempleTheme.fromId(prefs.getTempleThemeId());
     final todayWisdom = DailyWisdomService.getTodayWisdom();
 
@@ -329,10 +340,10 @@ class _DailyShlokaCardState extends State<DailyShlokaCard> {
                       // Sacred Shloka / Vachana Verse
                       Text(
                         verseText,
-                        style: const TextStyle(
-                          fontSize: 15.5,
+                        style: TextStyle(
+                          fontSize: 15.5 * prefs.getScriptureFontScale(),
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF2C1E18),
+                          color: const Color(0xFF2C1E18),
                           height: 1.6,
                           letterSpacing: 0.2,
                         ),
@@ -363,14 +374,38 @@ class _DailyShlokaCardState extends State<DailyShlokaCard> {
                             Expanded(
                               child: Text(
                                 meaningText,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFF5E4E42),
+                                style: TextStyle(
+                                  fontSize: 13 * prefs.getScriptureFontScale(),
+                                  color: const Color(0xFF5E4E42),
                                   height: 1.45,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
+                            if (meaningText.trim().isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              InkWell(
+                                onTap: () => _togglePlayMeaning(meaningText, currentLang),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: _isPlayingMeaning ? templeTheme.primaryColor : const Color(0xFFFFF8EE),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: _isPlayingMeaning
+                                          ? templeTheme.primaryColor
+                                          : AppColors.goldPrimary.withOpacity(0.5),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    _isPlayingMeaning ? Icons.stop_rounded : Icons.record_voice_over_rounded,
+                                    size: 16,
+                                    color: _isPlayingMeaning ? Colors.white : templeTheme.primaryColor,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

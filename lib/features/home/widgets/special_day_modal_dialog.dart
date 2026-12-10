@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/temple_theme.dart';
 import '../../../repositories/song_repository.dart';
 import '../../../services/audio/audio_player_service.dart';
+import '../../../services/audio/bhagavatam_speech_engine.dart';
 import '../../../services/preferences/preferences_service.dart';
 import '../../../services/wisdom/special_day_intelligence_service.dart';
 import '../../../services/wisdom/daily_gita_service.dart';
@@ -42,11 +42,11 @@ class SpecialDayModalDialog extends StatefulWidget {
 }
 
 class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
-  late final PageController _pageController;
+  final PageController _pageController = PageController(initialPage: 0);
   int _currentPage = 0;
 
-  final FlutterTts _flutterTts = FlutterTts();
   bool _isPlayingGitaAudio = false;
+  bool _isPlayingGitaMeaning = false;
 
   int _shlokaNumber = 1;
   BhagavadGitaVerse? _gitaVerse;
@@ -138,6 +138,7 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
       'ta': 'சுலோகப் பாராயணம் கேளுங்கள்',
       'te': 'శ్లోక పఠనం వినండి',
       'hi': 'श्लोक पाठ सुनें',
+      'mr': 'श्लोक पठण ऐका',
       'ml': 'ശ്ലോകാലാപനം ശ്രവിക്കൂ',
       'en': 'Chant Sacred Verse',
     },
@@ -146,8 +147,27 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
       'ta': 'நிறுத்து',
       'te': 'ఆపండి',
       'hi': 'रोकें',
+      'mr': 'थांबवा',
       'ml': 'നിർത്തൂ',
       'en': 'Stop Chanting',
+    },
+    'listenMeaning': {
+      'kn': 'ಭಾವಾರ್ಥ ಆಲಿಸಿ',
+      'ta': 'பொருளைக் கேளுங்கள்',
+      'te': 'భావార్ధం వినండి',
+      'hi': 'भावार्थ सुनें',
+      'mr': 'भावार्थ ऐका',
+      'ml': 'അർത്ഥം കേൾക്കുക',
+      'en': 'Listen Meaning',
+    },
+    'stopMeaning': {
+      'kn': 'ವಿವರಣೆ ನಿಲ್ಲಿಸಿ',
+      'ta': 'நிறுத்து',
+      'te': 'ఆపండి',
+      'hi': 'रोकें',
+      'mr': 'थांबवा',
+      'ml': 'നിർത്തൂ',
+      'en': 'Stop Meaning',
     },
     'copySuccess': {
       'kn': 'ಮಂತ್ರ ನಕಲಿಸಲಾಗಿದೆ (Copied)',
@@ -241,24 +261,11 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: 0);
-    _initTts();
+    BhagavatamSpeechEngine.instance.init();
     final lang = widget.initialLang ??
         (mounted ? context.read<PreferencesService>().getSelectedLanguage() : 'kn');
     _lastRequestedLang = lang;
     _loadDeviceShloka(lang);
-  }
-
-  void _initTts() {
-    _flutterTts.setCompletionHandler(() {
-      if (mounted) setState(() => _isPlayingGitaAudio = false);
-    });
-    _flutterTts.setCancelHandler(() {
-      if (mounted) setState(() => _isPlayingGitaAudio = false);
-    });
-    _flutterTts.setErrorHandler((_) {
-      if (mounted) setState(() => _isPlayingGitaAudio = false);
-    });
   }
 
   Future<void> _loadDeviceShloka([String? lang]) async {
@@ -300,41 +307,56 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
   @override
   void dispose() {
     _pageController.dispose();
-    _flutterTts.stop();
+    if (_isPlayingGitaAudio || _isPlayingGitaMeaning) {
+      BhagavatamSpeechEngine.instance.stop();
+    }
     super.dispose();
   }
 
   Future<void> _togglePlayGitaShloka(String text, String lang) async {
     if (_isPlayingGitaAudio) {
-      await _flutterTts.stop();
+      await BhagavatamSpeechEngine.instance.stop();
       if (mounted) setState(() => _isPlayingGitaAudio = false);
       return;
     }
 
-    try {
-      setState(() => _isPlayingGitaAudio = true);
-      String ttsLang = 'sa-IN';
-      if (lang == 'kn') {
-        ttsLang = 'kn-IN';
-      } else if (lang == 'te') {
-        ttsLang = 'te-IN';
-      } else if (lang == 'hi') {
-        ttsLang = 'hi-IN';
-      } else if (lang == 'ta') {
-        ttsLang = 'ta-IN';
-      } else if (lang == 'ml') {
-        ttsLang = 'ml-IN';
-      } else if (lang == 'en') {
-        ttsLang = 'en-IN';
-      }
+    setState(() {
+      _isPlayingGitaMeaning = false;
+      _isPlayingGitaAudio = true;
+    });
+    await BhagavatamSpeechEngine.instance.chantVerse(
+      id: 'daily_gita_$_shlokaNumber',
+      verseText: text,
+      targetLang: lang,
+      bhava: BhavaEmotion.tattvaJnana,
+      onComplete: () {
+        if (mounted) setState(() => _isPlayingGitaAudio = false);
+      },
+    );
+  }
 
-      await _flutterTts.setLanguage(ttsLang);
-      await _flutterTts.setSpeechRate(0.38); // Sacred, gentle Vedic pace
-      await _flutterTts.setPitch(0.96);
-      await _flutterTts.speak(text);
-    } catch (_) {
-      if (mounted) setState(() => _isPlayingGitaAudio = false);
+  Future<void> _togglePlayGitaMeaning(String meaningText, String lang) async {
+    if (_isPlayingGitaMeaning) {
+      await BhagavatamSpeechEngine.instance.stop();
+      if (mounted) setState(() => _isPlayingGitaMeaning = false);
+      return;
     }
+
+    if (meaningText.trim().isEmpty) return;
+
+    setState(() {
+      _isPlayingGitaAudio = false;
+      _isPlayingGitaMeaning = true;
+    });
+    await BhagavatamSpeechEngine.instance.narrateMeaning(
+      id: 'daily_gita_$_shlokaNumber',
+      meaningText: meaningText,
+      targetLang: lang,
+      bhava: BhavaEmotion.sharanagati,
+      onComplete: () {
+        if (mounted) setState(() => _isPlayingGitaMeaning = false);
+      },
+    );
   }
 
   void _shareContent(
@@ -614,6 +636,13 @@ ${gita.getMeaning(lang)}
                           onChanged: (newLang) {
                             if (newLang != null && newLang != currentLang) {
                               HapticFeedback.selectionClick();
+                              if (_isPlayingGitaAudio || _isPlayingGitaMeaning) {
+                                BhagavatamSpeechEngine.instance.stop();
+                                setState(() {
+                                  _isPlayingGitaAudio = false;
+                                  _isPlayingGitaMeaning = false;
+                                });
+                              }
                               prefs.setSelectedLanguage(newLang);
                               _fetchShloka(_shlokaNumber, newLang);
                             }
@@ -891,19 +920,23 @@ ${gita.getMeaning(lang)}
                 ),
                 if (displayInfo.auspiciousColor != null) ...[
                   const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE8C898)),
-                    ),
-                    child: Text(
-                      displayInfo.auspiciousColor!,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF8B1E1E),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE8C898)),
+                      ),
+                      child: Text(
+                        displayInfo.auspiciousColor!,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF8B1E1E),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
@@ -1003,12 +1036,14 @@ ${gita.getMeaning(lang)}
                   children: [
                     const Icon(Icons.lightbulb_rounded, size: 16, color: Color(0xFFB8860B)),
                     const SizedBox(width: 6),
-                    Text(
-                      _tr('significance', currentLang),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF7A4A1E),
+                    Expanded(
+                      child: Text(
+                        _tr('significance', currentLang),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF7A4A1E),
+                        ),
                       ),
                     ),
                   ],
@@ -1043,12 +1078,14 @@ ${gita.getMeaning(lang)}
                   children: [
                     const Icon(Icons.spa_rounded, size: 16, color: Color(0xFF8B1E1E)),
                     const SizedBox(width: 6),
-                    Text(
-                      _tr('rituals', currentLang),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF8B1E1E),
+                    Expanded(
+                      child: Text(
+                        _tr('rituals', currentLang),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF8B1E1E),
+                        ),
                       ),
                     ),
                   ],
@@ -1100,19 +1137,25 @@ ${gita.getMeaning(lang)}
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.circle, size: 8, color: Color(0xFF8B1E1E)),
-                        const SizedBox(width: 6),
-                        Text(
-                          _tr('mantra', currentLang),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF8B1E1E),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.circle, size: 8, color: Color(0xFF8B1E1E)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _tr('mantra', currentLang),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF8B1E1E),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.copy_rounded, size: 16, color: Color(0xFF8B1E1E)),
@@ -1316,6 +1359,12 @@ ${gita.getMeaning(lang)}
     String currentLang,
     TempleTheme templeTheme,
   ) {
+    final fontScale = context.watch<PreferencesService>().getScriptureFontScale();
+    final localizedVerse = gita.getVerse(currentLang).isNotEmpty ? gita.getVerse(currentLang) : gita.sanskrit;
+    final localizedMeaning = gita.getMeaning(currentLang).isNotEmpty
+        ? gita.getMeaning(currentLang)
+        : gita.getMeaning('en');
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -1326,35 +1375,41 @@ ${gita.getMeaning(lang)}
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF8B1E1E), Color(0xFF5E1010)],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF8B1E1E).withOpacity(0.35),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF8B1E1E), Color(0xFF5E1010)],
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('🕉️ ', style: TextStyle(fontSize: 11)),
-                    Text(
-                      'ದಿನ $_shlokaNumber • ಶ್ಲೋಕ $_shlokaNumber (೭೦೧ ರಲ್ಲಿ)',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        letterSpacing: 0.3,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF8B1E1E).withOpacity(0.35),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('🕉️ ', style: TextStyle(fontSize: 11)),
+                      Flexible(
+                        child: Text(
+                          'ದಿನ $_shlokaNumber • ಶ್ಲೋಕ $_shlokaNumber (೭೦೧ ರಲ್ಲಿ)',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            letterSpacing: 0.3,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -1382,19 +1437,23 @@ ${gita.getMeaning(lang)}
           const SizedBox(height: 4),
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3E0),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFF0C080), width: 1),
-                ),
-                child: Text(
-                  gita.getReference(currentLang),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF8B1E1E),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFF0C080), width: 1),
+                  ),
+                  child: Text(
+                    gita.getReference(currentLang),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF8B1E1E),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -1440,10 +1499,10 @@ ${gita.getMeaning(lang)}
                 SelectableText(
                   gita.sanskrit,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 15,
+                  style: TextStyle(
+                    fontSize: 15 * fontScale,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF4A1010),
+                    color: const Color(0xFF4A1010),
                     fontFamily: 'serif',
                     height: 1.6,
                     letterSpacing: 0.3,
@@ -1459,10 +1518,10 @@ ${gita.getMeaning(lang)}
                   SelectableText(
                     gita.verseByLang[currentLang]!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13.5,
+                    style: TextStyle(
+                      fontSize: 13.5 * fontScale,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF7C2D12),
+                      color: const Color(0xFF7C2D12),
                       height: 1.5,
                     ),
                   ),
@@ -1485,10 +1544,12 @@ ${gita.getMeaning(lang)}
                           ? const Color(0xFFB91C1C)
                           : const Color(0xFF8B1E1E),
                       foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 40),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
-                    onPressed: () => _togglePlayGitaShloka(gita.sanskrit, currentLang),
+                    onPressed: () => _togglePlayGitaShloka(localizedVerse, currentLang),
                     icon: Icon(
                       _isPlayingGitaAudio ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
                       size: 18,
@@ -1508,6 +1569,8 @@ ${gita.getMeaning(lang)}
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Color(0xFF8B1E1E), width: 1.2),
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     foregroundColor: const Color(0xFF8B1E1E),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1556,15 +1619,70 @@ ${gita.getMeaning(lang)}
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Icon(Icons.menu_book_rounded, size: 16, color: Color(0xFF8B1E1E)),
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.menu_book_rounded, size: 16, color: Color(0xFF8B1E1E)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _tr('gitaMeaning', currentLang),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF8B1E1E),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(width: 6),
-                    Text(
-                      _tr('gitaMeaning', currentLang),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF8B1E1E),
+                    // Listen to Gita Meaning in User's Native Language
+                    InkWell(
+                      onTap: () => _togglePlayGitaMeaning(localizedMeaning, currentLang),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: _isPlayingGitaMeaning
+                              ? const Color(0xFFB91C1C)
+                              : const Color(0xFFFFF3E0),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _isPlayingGitaMeaning
+                                ? const Color(0xFFB91C1C)
+                                : const Color(0xFFD4AF37),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _isPlayingGitaMeaning
+                                  ? Icons.stop_circle_rounded
+                                  : Icons.volume_up_rounded,
+                              size: 15,
+                              color: _isPlayingGitaMeaning ? Colors.white : const Color(0xFF8B1E1E),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _isPlayingGitaMeaning
+                                  ? _tr('stopMeaning', currentLang)
+                                  : _tr('listenMeaning', currentLang),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: _isPlayingGitaMeaning ? Colors.white : const Color(0xFF8B1E1E),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -1576,12 +1694,10 @@ ${gita.getMeaning(lang)}
                           (gita.meaningByLang[currentLang] == null ||
                               gita.meaningByLang[currentLang]!.isEmpty)
                       ? _tr('loadingMeaning', currentLang)
-                      : (gita.getMeaning(currentLang).isNotEmpty
-                          ? gita.getMeaning(currentLang)
-                          : gita.getMeaning('en')),
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    color: Color(0xFF2C1810),
+                      : localizedMeaning,
+                  style: TextStyle(
+                    fontSize: 13.5 * fontScale,
+                    color: const Color(0xFF2C1810),
                     height: 1.5,
                   ),
                 ),

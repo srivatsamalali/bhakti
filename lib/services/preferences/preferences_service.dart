@@ -180,12 +180,16 @@ class PreferencesService extends ChangeNotifier {
     return sha256.convert(utf8.encode('bhakti_salt_$password')).toString();
   }
 
+  bool hasCustomAdminPassword() {
+    return _prefs.getString(AppConstants.keyAdminHashedPass) != null;
+  }
+
   bool verifyAdminPassword(String password) {
     final storedHash = _prefs.getString(AppConstants.keyAdminHashedPass);
     final inputHash = _hashPassword(password);
     if (storedHash == null) {
-      // Default initial credentials: sri / sri
-      return password == AppConstants.defaultAdminPass;
+      // Development fallback credentials are strictly disabled in release builds
+      return !kReleaseMode && password == AppConstants.defaultAdminPass;
     }
     return storedHash == inputHash;
   }
@@ -357,6 +361,45 @@ class PreferencesService extends ChangeNotifier {
     final success = await _prefs.setString(AppConstants.keyTempleTheme, themeId);
     notifyListeners();
     return success;
+  }
+
+  // --- Scripture & Parayana Preferences ---
+  static const String keyScriptureFontScale = 'bhakti_scripture_font_scale';
+  static const String keyBhagavatamLastSkandha = 'bhakti_bhagavatam_last_skandha';
+  static const String keyBhagavatamLastAdhyaya = 'bhakti_bhagavatam_last_adhyaya';
+
+  double getScriptureFontScale() {
+    return (_prefs.getDouble(keyScriptureFontScale) ?? 1.0).clamp(0.85, 1.5);
+  }
+
+  Future<bool> setScriptureFontScale(double scale) async {
+    final res = await _prefs.setDouble(keyScriptureFontScale, scale.clamp(0.85, 1.5));
+    notifyListeners();
+    return res;
+  }
+
+  int? getBhagavatamLastSkandha() {
+    final val = _prefs.getInt(keyBhagavatamLastSkandha);
+    if (val == null || val < 1 || val > 12) return null;
+    return val;
+  }
+
+  int? getBhagavatamLastAdhyaya() {
+    final val = _prefs.getInt(keyBhagavatamLastAdhyaya);
+    if (val == null || val < 1 || val > 90) return null;
+    return val;
+  }
+
+  Future<bool> setBhagavatamLastSkandha(int skandhaNumber, {int? adhyayaNumber}) async {
+    final clamped = skandhaNumber.clamp(1, 12);
+    final res = await _prefs.setInt(keyBhagavatamLastSkandha, clamped);
+    if (adhyayaNumber != null && adhyayaNumber >= 1) {
+      await _prefs.setInt(keyBhagavatamLastAdhyaya, adhyayaNumber.clamp(1, 90));
+    } else {
+      await _prefs.remove(keyBhagavatamLastAdhyaya);
+    }
+    notifyListeners();
+    return res;
   }
 
   // --- General Key-Value Access ---
