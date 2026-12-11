@@ -29,13 +29,16 @@ class AuthService extends ChangeNotifier {
     final cleanUser = username.trim().toLowerCase();
     final cleanPass = password.trim();
 
-    // Check development / explicitly configured local admin credentials
-    final isLocalAllowed = !kReleaseMode || _prefs.hasCustomAdminPassword();
-    final isDevMatch = isLocalAllowed &&
-        (cleanUser == AppConstants.defaultAdminUser) &&
+    // Check explicitly configured local admin password or non-release --dart-define override
+    final hasCustomLocalPass = _prefs.hasCustomAdminPassword();
+    final matchesDevUser = !kReleaseMode &&
+        AppConstants.devAdminUser.isNotEmpty &&
+        cleanUser == AppConstants.devAdminUser.toLowerCase();
+    final isLocalMatch = (hasCustomLocalPass || matchesDevUser) &&
+        cleanUser.isNotEmpty &&
         _prefs.verifyAdminPassword(cleanPass);
 
-    if (isDevMatch) {
+    if (isLocalMatch) {
       _isAdminAuthenticated = true;
       _adminUsername = cleanUser;
       notifyListeners();

@@ -188,8 +188,9 @@ class PreferencesService extends ChangeNotifier {
     final storedHash = _prefs.getString(AppConstants.keyAdminHashedPass);
     final inputHash = _hashPassword(password);
     if (storedHash == null) {
-      // Development fallback credentials are strictly disabled in release builds
-      return !kReleaseMode && password == AppConstants.defaultAdminPass;
+      // Only allow optional compile-time --dart-define override in non-release builds
+      final devPass = AppConstants.devAdminPass;
+      return !kReleaseMode && devPass.isNotEmpty && password == devPass;
     }
     return storedHash == inputHash;
   }

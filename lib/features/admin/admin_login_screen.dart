@@ -156,7 +156,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   decoration: InputDecoration(
                     labelText: context.tr('username'),
                     prefixIcon: const Icon(Icons.person_outline),
-                    hintText: 'sri',
+                    hintText: 'admin@domain.com',
                   ),
                   validator: (val) =>
                       val == null || val.trim().isEmpty ? 'Please enter username' : null,

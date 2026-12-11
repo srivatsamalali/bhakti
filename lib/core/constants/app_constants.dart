@@ -57,9 +57,11 @@ class AppConstants {
   static const String keyTempleTheme = 'bhakti_active_temple_theme_v1';
 
 
-  // Default Admin Credentials (Development)
-  static const String defaultAdminUser = 'sri';
-  static const String defaultAdminPass = 'sri';
+  // Optional local debug admin override injected via --dart-define (never hardcoded)
+  static const String devAdminUser =
+      String.fromEnvironment('BHAKTI_DEV_ADMIN_USER', defaultValue: '');
+  static const String devAdminPass =
+      String.fromEnvironment('BHAKTI_DEV_ADMIN_PASS', defaultValue: '');
 
   // Firestore Collections
   static const String colSongs = 'songs';

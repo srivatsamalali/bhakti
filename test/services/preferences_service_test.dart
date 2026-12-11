@@ -44,11 +44,12 @@ void main() {
       expect(prefsService.getRecentlyPlayedIds(), isEmpty);
     });
 
-    test('Admin password verification with default dev fallback', () async {
-      expect(prefsService.verifyAdminPassword('sri'), true);
+    test('Admin password verification requires custom hash and rejects hardcoded guesses', () async {
+      expect(prefsService.verifyAdminPassword('sri'), false);
       expect(prefsService.verifyAdminPassword('wrong_pass'), false);
 
       await prefsService.changeAdminPassword('new_secret_pass');
+      expect(prefsService.hasCustomAdminPassword(), true);
       expect(prefsService.verifyAdminPassword('new_secret_pass'), true);
       expect(prefsService.verifyAdminPassword('sri'), false);
     });

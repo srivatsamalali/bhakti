@@ -1,37 +1,40 @@
 # Bhakti – Divine Music for a Better Life
 > *"Spirituality for Everyone, Everywhere"* • *॥ लोकाः समस्ताः सुखिनೋ ಭವಂತು ॥*
 
-**Bhakti** is a complete, production-ready, cross-platform devotional audio application designed for spiritual listeners of all age groups. It brings sacred stotras, sahasranamam, chalisa, bhajans, aartis, and mantras with high-fidelity audio playback, full lock-screen background controls, 5-language localization, zero-sign-in instant access, offline caching, and an in-app administrator portal for global content distribution.
+**Bhakti** is a production cross-platform devotional companion built with Flutter for spiritual listeners of all age groups. It brings sacred stotras, sahasranamams, chalisas, Srimad Bhagavatha Mahapurana, daily Bhagavad Gita narration, Vedic Panchanga with a live 12-hour regional clock, living celestial sky gradients, digital 108 Japa Mala, custom Sankalpa tracker, and zero-sign-in instant access.
 
 ---
 
 ## 🌟 Key Features
 
-### 1. Zero-Sign-In End User Experience
+### 1. Zero-Sign-In End User Experience & Elder-Friendly Access
 - **Instant Access**: No mandatory registration, OTP, phone number, or login required.
-- **Local Persistence**: Favorites, recently played listening history, active language, and playback speed are stored locally on the device with zero backend friction.
+- **Sarala Darshana Mode**: High-contrast, large-touch daily devotional tiles for elders with 1-tap spoken audio.
+- **Nitya Vidhi**: Guided morning and evening routine combining temple bell, live Panchanga, daily Gita, and stotram playback.
+- **Local Persistence**: Favorites, listening history, language, regional clock, font scaling, and playback speed persist locally on device.
 
-### 2. Five Supported Sacred Languages
+### 2. Seven Supported Languages
 1. **Kannada (ಕನ್ನಡ)** *(Default)*
 2. **English**
 3. **Hindi (हिन्दी)**
 4. **Tamil (தமிழ்)**
 5. **Malayalam (മലയാളം)**
-- Full dynamic localization system without hardcoded strings. Switch anytime from Home or Settings.
+6. **Telugu (తెలుగు)**
+7. **Marathi (मराठी)**
+- Full dynamic localization with expressive, punctuated native-language narration (`BhagavatamSpeechEngine`). Switch anytime from Home or Settings.
 
-### 3. Interactive Devotional Music Player & Background Audio
-- Large high-resolution artwork and complete Sanskrit/Indic lyrics.
-- **Lock-Screen & Notification Media Controls** for Android and iOS.
-- **Continuous Playback**: Plays uninterrupted when phone is locked, screen off, or app backgrounded.
-- **Controls**: Play/Pause, Next/Previous, Seek Backward 15s, Seek Forward 15s, Progress Slider.
-- **Variable Playback Speed**: `0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`.
-- **Sleep Timer**: `15 min`, `30 min`, `45 min`, `60 min`, or `End of song`.
-- **Playback Queue**: View, drag-and-drop reorder, track deletion, and clear queue.
-- **Repeat & Shuffle**: Off, Repeat All, Repeat One, and Shuffle mode.
-- **Persistent Mini-Player**: Bottom docked player above navigation across all screens.
+### 3. Vedic Panchanga, 12-Hour Regional Clock & Living Celestial Sky
+- **Living Celestial Sky Backdrop**: Top-to-bottom dynamic sky across Dawn Sunrise, Morning/Noon Surya rays, Golden Sunset, Sandhya Twilight, Ekanta Night stars, and Solar/Lunar Eclipse (Grahana) phases.
+- **12-Hour Regional Clock**: Live `DD/MM/YYYY` & `hh:mm:ss AM/PM` clock in ASCII numerals that adapts dynamically to device region or 14+ selectable country timezones, paired with live Muhurta countdowns and Solar Horizon arc.
+- **Japa Mala & Custom Sankalpa**: 108-bead digital mala with eyes-closed pacer, quarter-mala haptics (`27, 54, 81`), and custom `1–365` day Sankalpa tracker.
 
-### 4. In-App Administrator Portal
-- **Secure Access**: In-app admin login screen (development credentials: `sri` / `sri`).
+### 4. Interactive Devotional Music Player, Bhagavad Gita & Srimad Bhagavatam
+- **Complete 335-Adhyaya Srimad Bhagavatam**: Structured across 12 Skandhas with live shloka fetching, continuous Parayana (`0.85x–1.15x`), `2x` Memorize repeat, and saved Skandha/Adhyaya bookmarking.
+- **Lock-Screen & Notification Media Controls** for Android and iOS via `JustAudio` + `JustAudioBackground`.
+- **Offline Temple & Travel Pack**: One-tap download for offline playback without cellular data.
+
+### 5. In-App Administrator Portal
+- **Authenticated Access**: Admin portal secured via **Firebase Authentication** (`Email/Password` accounts managed in Firebase Console).
 - **Dashboard**: Real-time stats (Total Songs, Live, Drafts, Categories).
 - **Add / Edit Devotional Song**:
   - Title & localized deity metadata.
@@ -88,7 +91,7 @@ lib/
 
 ## 🔧 Prerequisites & Toolchain
 
-- **Flutter SDK**: `3.47.5` or higher
+- **Flutter SDK**: `3.47.9` or higher
 - **Dart SDK**: `3.13.4` or higher
 - **Android Studio** / **Xcode** (for iOS builds)
 - **Java**: JDK 17 or JDK 21
@@ -184,19 +187,16 @@ service firebase.storage {
 
 ---
 
-## 🔑 Admin Credentials & Management
+## 🔐 Admin Access & Security
 
-### Default Development Credentials
-- **Username**: `sri`
-- **Password**: `sri`
+No default admin credentials or secrets are stored in the repository.
 
-### How to Change Admin Password
-1. Open **Settings** > **Admin Portal**.
-2. Log in with current password.
-3. Open top-right menu (⋮) > Select **Change Admin Password**.
-4. Enter current and new password. The new password is cryptographically hashed with SHA-256 and stored securely.
-
----
+- **Production Admin Sign-In**: Create authorized administrator email/password users directly in **Firebase Console → Authentication** and sign in under **Settings → Admin Portal**.
+- **Local Debug Testing (Optional)**: For non-release local testing without Firebase Auth, supply temporary credentials at build time via Dart defines:
+  ```bash
+  flutter run --dart-define=BHAKTI_DEV_ADMIN_USER=<admin_user> --dart-define=BHAKTI_DEV_ADMIN_PASS=<admin_password>
+  ```
+- **Password Rotation**: Authenticated admins can set or rotate a local override password from **Settings → Admin Portal → Change Admin Password** (stored locally using SHA-256).
 
 ---
 
