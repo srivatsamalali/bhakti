@@ -446,10 +446,13 @@ class _SankalpaScreenState extends State<SankalpaScreen> {
 
   void _showCreateSankalpaDialog(BuildContext context, String currentLang) {
     int targetDays = 21;
+    bool isCustomDays = false;
     String category = 'pooja';
     final initialPreset = DevotionalLocalizations.getPresetVow(category, targetDays, currentLang);
     final titleController = TextEditingController(text: initialPreset['title']);
     final intentionController = TextEditingController(text: initialPreset['intention']);
+    final customDaysController = TextEditingController(text: '$targetDays');
+    const quickDayPresets = [3, 5, 7, 11, 21, 48, 108];
 
     void updateTitleForDays(int newDays) {
       final preset = DevotionalLocalizations.getPresetVow(category, newDays, currentLang);
@@ -581,12 +584,13 @@ class _SankalpaScreenState extends State<SankalpaScreen> {
                       style: const TextStyle(color: Color(0xFF6B584C), fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [21, 48, 108].map((days) {
-                        final isSelected = targetDays == days;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ...quickDayPresets.map((days) {
+                          final isSelected = !isCustomDays && targetDays == days;
+                          return ChoiceChip(
                             label: Text(DevotionalLocalizations.daysChip(currentLang, days)),
                             selected: isSelected,
                             selectedColor: const Color(0xFF7A1C28),
@@ -598,17 +602,142 @@ class _SankalpaScreenState extends State<SankalpaScreen> {
                             labelStyle: TextStyle(
                               color: isSelected ? Colors.white : const Color(0xFF6B584C),
                               fontWeight: FontWeight.bold,
+                              fontSize: 12,
                             ),
                             onSelected: (_) {
                               HapticFeedback.selectionClick();
                               setModalState(() {
+                                isCustomDays = false;
                                 targetDays = days;
+                                customDaysController.text = '$days';
                                 updateTitleForDays(days);
                               });
                             },
+                          );
+                        }),
+                        ChoiceChip(
+                          label: Text(DevotionalLocalizations.customChip(currentLang)),
+                          selected: isCustomDays || !quickDayPresets.contains(targetDays),
+                          selectedColor: const Color(0xFFD4AF37),
+                          backgroundColor: const Color(0xFFFFF8E8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: (isCustomDays || !quickDayPresets.contains(targetDays))
+                                  ? const Color(0xFFB8860B)
+                                  : const Color(0xFFE8DCC8),
+                            ),
                           ),
-                        );
-                      }).toList(),
+                          labelStyle: TextStyle(
+                            color: (isCustomDays || !quickDayPresets.contains(targetDays))
+                                ? const Color(0xFF3B060F)
+                                : const Color(0xFF6B584C),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            setModalState(() {
+                              isCustomDays = true;
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAF6F0),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isCustomDays ? const Color(0xFF7A1C28) : const Color(0xFFE8DCC8),
+                          width: isCustomDays ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              DevotionalLocalizations.customDaysLabel(currentLang),
+                              style: const TextStyle(
+                                color: Color(0xFF5D4037),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: targetDays > 1
+                                ? () {
+                                    HapticFeedback.selectionClick();
+                                    setModalState(() {
+                                      isCustomDays = true;
+                                      targetDays = (targetDays - 1).clamp(1, 365);
+                                      customDaysController.text = '$targetDays';
+                                      updateTitleForDays(targetDays);
+                                    });
+                                  }
+                                : null,
+                            icon: const Icon(Icons.remove_circle_outline_rounded, size: 22),
+                            color: const Color(0xFF7A1C28),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            padding: EdgeInsets.zero,
+                          ),
+                          SizedBox(
+                            width: 58,
+                            child: TextField(
+                              controller: customDaysController,
+                              keyboardType: TextInputType.number,
+                              textAlign: TextAlign.center,
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              style: const TextStyle(
+                                color: Color(0xFF7A1C28),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(color: Color(0xFFE8DCC8)),
+                                ),
+                              ),
+                              onChanged: (val) {
+                                final parsed = int.tryParse(val);
+                                if (parsed != null && parsed >= 1) {
+                                  final clamped = parsed.clamp(1, 365);
+                                  setModalState(() {
+                                    isCustomDays = true;
+                                    targetDays = clamped;
+                                    updateTitleForDays(clamped);
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: targetDays < 365
+                                ? () {
+                                    HapticFeedback.selectionClick();
+                                    setModalState(() {
+                                      isCustomDays = true;
+                                      targetDays = (targetDays + 1).clamp(1, 365);
+                                      customDaysController.text = '$targetDays';
+                                      updateTitleForDays(targetDays);
+                                    });
+                                  }
+                                : null,
+                            icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
+                            color: const Color(0xFF7A1C28),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            padding: EdgeInsets.zero,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 20),
                     SizedBox(
@@ -622,11 +751,15 @@ class _SankalpaScreenState extends State<SankalpaScreen> {
                           elevation: 3,
                         ),
                         onPressed: () {
+                          final parsedCustom = int.tryParse(customDaysController.text.trim());
+                          final finalDays = (parsedCustom != null && parsedCustom >= 1)
+                              ? parsedCustom.clamp(1, 365)
+                              : targetDays;
                           if (titleController.text.trim().isNotEmpty) {
                             context.read<SankalpaService>().createSankalpa(
                                   title: titleController.text.trim(),
                                   intention: intentionController.text.trim(),
-                                  targetDays: targetDays,
+                                  targetDays: finalDays,
                                   category: category,
                                 );
                             Navigator.of(ctx).pop();

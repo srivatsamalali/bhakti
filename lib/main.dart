@@ -159,7 +159,8 @@ class _BhaktiAppState extends State<BhaktiApp> {
               prev ?? BhaktiAiService(preferencesService: prefs, toolsService: tools, voiceService: voice),
         ),
         ChangeNotifierProvider<PanchangaService>(
-          create: (_) => PanchangaService(),
+          create: (_) => PanchangaService()
+            ..setRegionId(widget.prefsService.getClockRegionId(), notify: false),
         ),
         ChangeNotifierProvider<DevotionalReminderService>(
           create: (_) => DevotionalReminderService(),

@@ -730,6 +730,9 @@ class BhagavatamSpeechEngine {
     required SpeechStyle style,
     BhavaEmotion? bhava,
     double rateMultiplier = 1.0,
+    int repeatCount = 1,
+    int repeatPauseMs = 0,
+    void Function(int segmentIndex, int totalSegments, int repetition, bool isRepeatGap)? onSegmentChanged,
     VoidCallback? onComplete,
   }) async {
     await init();
@@ -776,30 +779,40 @@ class BhagavatamSpeechEngine {
       targetLang,
       isChant: style == SpeechStyle.chant,
     );
+    final safeRepeat = repeatCount.clamp(1, 3);
 
     try {
       await _selectLanguageAndBestVoice(preferredLocale, text);
 
-      for (final segment in segments) {
-        if (sessionId != _speechSessionId) return;
+      for (var segIdx = 0; segIdx < segments.length; segIdx++) {
+        final segment = segments[segIdx];
+        for (var rep = 1; rep <= safeRepeat; rep++) {
+          if (sessionId != _speechSessionId) return;
 
-        await _tts.setSpeechRate(segment.rate);
-        await _tts.setPitch(segment.pitch);
+          onSegmentChanged?.call(segIdx, segments.length, rep, false);
 
-        if (sessionId != _speechSessionId) return;
+          await _tts.setSpeechRate(segment.rate);
+          await _tts.setPitch(segment.pitch);
 
-        // Race OS speak completion against session cancellation so Stop returns in 0ms
-        // even if platform AVSpeechSynthesizer didCancel does not resolve speak().
-        await Future.any<dynamic>([
-          Future<dynamic>.value(_tts.speak(segment.text)),
-          cancelCompleter.future,
-        ]);
+          if (sessionId != _speechSessionId) return;
 
-        if (sessionId != _speechSessionId) return;
+          // Race OS speak completion against session cancellation so Stop returns in 0ms
+          // even if platform AVSpeechSynthesizer didCancel does not resolve speak().
+          await Future.any<dynamic>([
+            Future<dynamic>.value(_tts.speak(segment.text)),
+            cancelCompleter.future,
+          ]);
 
-        if (segment.pauseAfterMs > 0) {
-          final stillActive = await _waitBreathPause(segment.pauseAfterMs, sessionId);
-          if (!stillActive) return;
+          if (sessionId != _speechSessionId) return;
+
+          if (repeatPauseMs > 0) {
+            onSegmentChanged?.call(segIdx, segments.length, rep, true);
+            final stillActive = await _waitBreathPause(repeatPauseMs, sessionId);
+            if (!stillActive) return;
+          } else if (segment.pauseAfterMs > 0) {
+            final stillActive = await _waitBreathPause(segment.pauseAfterMs, sessionId);
+            if (!stillActive) return;
+          }
         }
       }
 
@@ -820,13 +833,17 @@ class BhagavatamSpeechEngine {
     }
   }
 
-  /// Chants sacred verse with measured punctuation pauses, yati breath, and Bhava intonation.
+  /// Chants sacred verse with measured punctuation pauses, yati breath, Bhava intonation,
+  /// and optional call-and-response memorization repeats + live active-phrase callback.
   Future<void> chantVerse({
     required String id,
     required String verseText,
     required String targetLang,
     BhavaEmotion? bhava,
     double rateMultiplier = 1.0,
+    int repeatCount = 1,
+    int repeatPauseMs = 0,
+    void Function(int segmentIndex, int totalSegments, int repetition, bool isRepeatGap)? onSegmentChanged,
     VoidCallback? onComplete,
   }) {
     return _speakHumanSequence(
@@ -836,6 +853,9 @@ class BhagavatamSpeechEngine {
       style: SpeechStyle.chant,
       bhava: bhava,
       rateMultiplier: rateMultiplier,
+      repeatCount: repeatCount,
+      repeatPauseMs: repeatPauseMs,
+      onSegmentChanged: onSegmentChanged,
       onComplete: onComplete,
     );
   }
@@ -848,6 +868,7 @@ class BhagavatamSpeechEngine {
     required String targetLang,
     BhavaEmotion? bhava,
     double rateMultiplier = 1.0,
+    void Function(int segmentIndex, int totalSegments, int repetition, bool isRepeatGap)? onSegmentChanged,
     VoidCallback? onComplete,
   }) {
     return _speakHumanSequence(
@@ -857,6 +878,7 @@ class BhagavatamSpeechEngine {
       style: SpeechStyle.meaning,
       bhava: bhava,
       rateMultiplier: rateMultiplier,
+      onSegmentChanged: onSegmentChanged,
       onComplete: onComplete,
     );
   }

@@ -6,6 +6,7 @@ import '../../core/theme/temple_theme.dart';
 import '../../services/audio/bhagavatam_speech_engine.dart';
 import '../../services/preferences/preferences_service.dart';
 import '../../services/wisdom/srimad_bhagavatam_service.dart';
+import '../../widgets/highlighted_chant_text.dart';
 
 /// Full Sacred Explorer & Reciter for Srimad Bhagavatam (12 Skandhas, 335 Adhyayas).
 /// Features authentic conjunction (Sandhi/Samasa) speech synthesis, emotional Bhava intonation,
@@ -30,6 +31,9 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
   final BhagavatamSpeechEngine _speechEngine = BhagavatamSpeechEngine.instance;
   String? _currentlyPlayingId;
   bool _isContinuousParayana = false;
+  bool _isMemorizeMode = false;
+  int? _activeChantSegment;
+  bool _isChantRepeatGap = false;
   double _chantRateMultiplier = 1.0;
   bool _showAdhyayasList = false;
   BhagavatamAdhyaya? _activeAdhyaya;
@@ -256,7 +260,13 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
   Future<void> _stopAudio() async {
     _isContinuousParayana = false;
     await _speechEngine.stop();
-    if (mounted) setState(() => _currentlyPlayingId = null);
+    if (mounted) {
+      setState(() {
+        _currentlyPlayingId = null;
+        _activeChantSegment = null;
+        _isChantRepeatGap = false;
+      });
+    }
   }
 
   Future<void> _toggleChantVerse(
@@ -269,12 +279,25 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
       return;
     }
 
-    setState(() => _currentlyPlayingId = shloka.id);
+    setState(() {
+      _currentlyPlayingId = shloka.id;
+      _activeChantSegment = 0;
+      _isChantRepeatGap = false;
+    });
     await _speechEngine.chantVerse(
       id: shloka.id,
       verseText: shloka.getVerse(lang),
       targetLang: lang,
       rateMultiplier: _chantRateMultiplier,
+      repeatCount: _isMemorizeMode ? 2 : 1,
+      repeatPauseMs: _isMemorizeMode ? 2200 : 0,
+      onSegmentChanged: (segIdx, _, __, isGap) {
+        if (!mounted || _currentlyPlayingId != shloka.id) return;
+        setState(() {
+          _activeChantSegment = segIdx;
+          _isChantRepeatGap = isGap;
+        });
+      },
       onComplete: () {
         if (!mounted) return;
         if (_isContinuousParayana && parayanaQueue != null) {
@@ -291,6 +314,8 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
         setState(() {
           _isContinuousParayana = false;
           _currentlyPlayingId = null;
+          _activeChantSegment = null;
+          _isChantRepeatGap = false;
         });
       },
     );
@@ -730,7 +755,32 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  ActionChip(
+                    backgroundColor: _isMemorizeMode ? const Color(0xFFE8F5E9) : const Color(0xFFFFF9ED),
+                    side: BorderSide(
+                      color: _isMemorizeMode ? const Color(0xFF2E7D32) : const Color(0xFFD4AF37),
+                      width: 1,
+                    ),
+                    avatar: Icon(
+                      Icons.repeat_rounded,
+                      size: 14,
+                      color: _isMemorizeMode ? const Color(0xFF1B5E20) : const Color(0xFF8B1E1E),
+                    ),
+                    label: Text(
+                      '2x',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: _isMemorizeMode ? const Color(0xFF1B5E20) : const Color(0xFF8B1E1E),
+                      ),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isMemorizeMode = !_isMemorizeMode);
+                    },
+                  ),
+                  const SizedBox(width: 6),
                   ActionChip(
                     backgroundColor: const Color(0xFFFFF9ED),
                     side: const BorderSide(color: Color(0xFFD4AF37), width: 1),
@@ -1327,9 +1377,11 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: const Color(0xFFE0C475), width: 1.2),
                   ),
-                  child: SelectableText(
-                    shloka.sanskrit,
+                  child: HighlightedChantText(
+                    text: shloka.sanskrit,
                     textAlign: TextAlign.center,
+                    activeSegmentIndex: isChanting ? _activeChantSegment : null,
+                    isRepeatGap: _isChantRepeatGap,
                     style: TextStyle(
                       fontSize: 14.5 * fontSizeScale,
                       fontWeight: FontWeight.bold,
@@ -1352,9 +1404,11 @@ class _BhagavatamScreenState extends State<BhagavatamScreen> with SingleTickerPr
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFFE8E0D0), width: 0.8),
                     ),
-                    child: SelectableText(
-                      shloka.verseByLang[lang]!,
+                    child: HighlightedChantText(
+                      text: shloka.verseByLang[lang]!,
                       textAlign: TextAlign.center,
+                      activeSegmentIndex: isChanting ? _activeChantSegment : null,
+                      isRepeatGap: _isChantRepeatGap,
                       style: TextStyle(
                         fontSize: 13.5 * fontSizeScale,
                         fontWeight: FontWeight.w600,

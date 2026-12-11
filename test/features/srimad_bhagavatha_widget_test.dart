@@ -7,13 +7,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bhakti/core/constants/app_constants.dart';
 import 'package:bhakti/core/theme/app_theme.dart';
 import 'package:bhakti/features/bhagavata/bhagavatam_screen.dart';
+import 'package:bhakti/features/home/widgets/celestial_sky_backdrop.dart';
+import 'package:bhakti/features/home/widgets/daily_panchanga_card.dart';
+import 'package:bhakti/features/home/widgets/nitya_vidhi_card.dart';
+import 'package:bhakti/features/home/widgets/sarala_darshana_view.dart';
 import 'package:bhakti/features/home/widgets/special_day_modal_dialog.dart';
 import 'package:bhakti/features/home/widgets/srimad_bhagavatha_section.dart';
+import 'package:bhakti/features/japa/japa_mala_screen.dart';
+import 'package:bhakti/features/sankalpa/sankalpa_model.dart';
+import 'package:bhakti/features/sankalpa/sankalpa_screen.dart';
+import 'package:bhakti/features/sankalpa/sankalpa_service.dart';
 import 'package:bhakti/repositories/song_repository.dart';
 import 'package:bhakti/services/audio/audio_player_service.dart';
 import 'package:bhakti/services/audio/bhagavatam_speech_engine.dart';
 import 'package:bhakti/services/firebase/firestore_service.dart';
+import 'package:bhakti/services/notifications/devotional_reminder_service.dart';
+import 'package:bhakti/services/panchanga/panchanga_service.dart';
 import 'package:bhakti/services/preferences/preferences_service.dart';
+import 'package:bhakti/services/widgets/home_widget_service.dart';
+import 'package:bhakti/widgets/highlighted_chant_text.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -404,6 +416,440 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(stopText, findsNothing);
+    });
+
+    test('PanchangaService evaluateLiveMuhurta detects Abhijit auspicious & Rahu caution windows', () {
+      const sample = PanchangaData(
+        tithi: 'Ekadashi',
+        paksha: 'Shukla Paksha',
+        nakshatra: 'Rohini',
+        yoga: 'Siddha',
+        karana: 'Bava',
+        dayOfWeek: 'Thursday',
+        deityOfTheDay: 'Sri Hari',
+        specialOccasion: 'Vaikunta Ekadashi',
+        brahmaMuhurta: '04:32 AM – 05:20 AM',
+        abhijitMuhurta: '11:48 AM – 12:36 PM',
+        rahuKalam: '01:30 PM – 03:00 PM',
+        yamaGandam: '06:00 AM – 07:30 AM',
+        gulikaKalam: '09:00 AM – 10:30 AM',
+        upcomingFestivals: [],
+        sunrise: '06:08 AM',
+        sunset: '06:12 PM',
+      );
+
+      final insideAbhijit = PanchangaService.evaluateLiveMuhurta(
+        sample,
+        'en',
+        now: DateTime(2026, 12, 10, 12, 10),
+      );
+      expect(insideAbhijit.kind, equals('abhijit'));
+      expect(insideAbhijit.isAuspiciousNow, isTrue);
+      expect(insideAbhijit.isCautionNow, isFalse);
+      expect(insideAbhijit.countdownLabel, equals('26m left'));
+
+      final insideRahu = PanchangaService.evaluateLiveMuhurta(
+        sample,
+        'kn',
+        now: DateTime(2026, 12, 10, 14, 0),
+      );
+      expect(insideRahu.kind, equals('rahu'));
+      expect(insideRahu.isCautionNow, isTrue);
+      expect(insideRahu.countdownLabel, contains('1 ಗಂ'));
+
+      final spokenKn = PanchangaService.buildSpokenPanchangaSummary(sample, 'kn');
+      expect(spokenKn, contains('Vaikunta Ekadashi'));
+      expect(spokenKn, contains('ರಾಹುಕಾಲ'));
+    });
+
+    test('BhagavatamSpeechEngine Call-and-Response Memorize mode emits segment repeats & HighlightedChantText splits clauses', () async {
+      const ttsChannel = MethodChannel('flutter_tts');
+      BhagavatamSpeechEngine.instance.resetVoiceCacheForTest();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ttsChannel, (MethodCall call) async => 1);
+
+      final events = <(int, int, bool)>[];
+      await BhagavatamSpeechEngine.instance.chantVerse(
+        id: 'memorize_test',
+        verseText: 'ಧರ್ಮಕ್ಷೇತ್ರೇ ಕುರುಕ್ಷೇತ್ರೇ ।\nಸಮವೇತಾ ಯುಯುತ್ಸವಃ ॥',
+        targetLang: 'kn',
+        repeatCount: 2,
+        repeatPauseMs: 5,
+        onSegmentChanged: (idx, _, rep, isGap) {
+          events.add((idx, rep, isGap));
+        },
+      );
+      await BhagavatamSpeechEngine.instance.stop();
+      BhagavatamSpeechEngine.instance.resetVoiceCacheForTest();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ttsChannel, null);
+
+      // Expect 2 segments x 2 repeats x 2 phases (speak + pause gap) = 8 events
+      expect(events.length, equals(8));
+      expect(events.any((e) => e.$1 == 0 && e.$2 == 2 && e.$3 == true), isTrue);
+      expect(events.any((e) => e.$1 == 1 && e.$2 == 2 && e.$3 == false), isTrue);
+
+      final clauses = HighlightedChantText.splitVisualClauses('ಧರ್ಮಕ್ಷೇತ್ರೇ ಕುರುಕ್ಷೇತ್ರೇ ।\nಸಮವೇತಾ ಯುಯುತ್ಸವಃ ॥');
+      expect(clauses.length, equals(2));
+    });
+
+    test('SankalpaModel celebrates fulfilled short 5-day vows as Sankalpa Siddha', () {
+      final fiveDayVow = SankalpaModel(
+        id: 'vow_5',
+        title: '5-Day Morning Gayatri',
+        intention: 'Peace',
+        targetDays: 5,
+        completedDays: 5,
+        startDate: '2026-12-01',
+        category: 'japa',
+      );
+      expect(fiveDayVow.isVowFulfilled, isTrue);
+      expect(fiveDayVow.progressPercentage, equals(1.0));
+      expect(fiveDayVow.getSpiritualBadge('kn'), contains('ಸಂಕಲ್ಪ ಸಿದ್ಧ'));
+    });
+
+    testWidgets('SankalpaScreen custom days picker lets user pick 5 days, 7 days, or any custom day count', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sankalpaService = SankalpaService();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PreferencesService>.value(value: prefsService),
+            ChangeNotifierProvider<SankalpaService>.value(value: sankalpaService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SankalpaScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Open create modal via AppBar add_circle_outline_rounded button
+      await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('5 ದಿನಗಳು'), findsOneWidget);
+      expect(find.text('7 ದಿನಗಳು'), findsOneWidget);
+      expect(find.text('ಸ್ವಂತ ಆಯ್ಕೆ'), findsOneWidget);
+
+      await tester.tap(find.text('5 ದಿನಗಳು'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Increment custom days stepper once (5 -> 6 custom days)
+      await tester.tap(find.byIcon(Icons.add_circle_outline_rounded).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.ensureVisible(find.text('ಸಂಕಲ್ಪ ಸ್ವೀಕರಿಸಿ'));
+      await tester.tap(find.text('ಸಂಕಲ್ಪ ಸ್ವೀಕರಿಸಿ'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(sankalpaService.sankalpas.any((s) => s.targetDays == 6), isTrue);
+    });
+
+    testWidgets('NityaVidhiCard & DailyPanchangaCard render cleanly at 390px phone viewport without overflow', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final panchangaService = PanchangaService();
+      final reminderService = DevotionalReminderService();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PreferencesService>.value(value: prefsService),
+            ChangeNotifierProvider<PanchangaService>.value(value: panchangaService),
+            ChangeNotifierProvider<DevotionalReminderService>.value(value: reminderService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    NityaVidhiCard(),
+                    DailyPanchangaCard(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NityaVidhiCard), findsOneWidget);
+      expect(find.byType(DailyPanchangaCard), findsOneWidget);
+    });
+
+    testWidgets('SaralaDarshanaView renders 4 accessible elder cards cleanly at 390px and syncs preferences', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+
+      final songRepo = SongRepository(FirestoreService(), prefsService);
+      final audioPlayer = AudioPlayerService(prefsService);
+      final panchangaService = PanchangaService();
+      addTearDown(() {
+        songRepo.dispose();
+        audioPlayer.dispose();
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await prefsService.setSaralaMode(true);
+      expect(prefsService.isSaralaMode(), isTrue);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PreferencesService>.value(value: prefsService),
+            ChangeNotifierProvider<PanchangaService>.value(value: panchangaService),
+            ChangeNotifierProvider<SongRepository>.value(value: songRepo),
+            ChangeNotifierProvider<AudioPlayerService>.value(value: audioPlayer),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(body: SingleChildScrollView(child: SaralaDarshanaView())),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.textContaining('ಸರಳ ದರ್ಶನ'), findsOneWidget);
+      expect(find.textContaining('ದಿನದ ಭಗವದ್ಗೀತೆ'), findsOneWidget);
+      expect(find.textContaining('ಇಂದಿನ ಪಂಚಾಂಗ ಕೇಳಿ'), findsOneWidget);
+
+      await tester.tap(find.text('ಪೂರ್ಣ ನೋಟ'));
+      await tester.pump();
+      expect(prefsService.isSaralaMode(), isFalse);
+    });
+
+    testWidgets('JapaMalaScreen renders Eyes-Closed Pacer pills and smart Sankalpa link cleanly at 390px', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sankalpaService = SankalpaService();
+      await sankalpaService.init();
+      await sankalpaService.createSankalpa(
+        title: '5-Day Gayatri Japa',
+        intention: 'Peace',
+        targetDays: 5,
+        category: 'japa',
+      );
+      expect(sankalpaService.findCheckInEligibleForCategory('japa')?.targetDays, equals(5));
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PreferencesService>.value(value: prefsService),
+            ChangeNotifierProvider<SankalpaService>.value(value: sankalpaService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const JapaMalaScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.textContaining('ಸ್ವಯಂ 3s'), findsOneWidget);
+      expect(find.textContaining('ಸ್ವಯಂ 5s'), findsOneWidget);
+      expect(find.textContaining('ಸ್ವಯಂ 8s'), findsOneWidget);
+    });
+
+    test('HomeWidgetService syncDailyEssentials executes safely on non-mobile host', () async {
+      await HomeWidgetService.syncDailyEssentials(
+        tithi: 'Ekadashi',
+        nakshatra: 'Rohini',
+        rahuKalam: '01:30 PM – 03:00 PM',
+        gitaLine: 'Do your duty without attachment.',
+        sankalpaProgress: '3/5',
+      );
+      await HomeWidgetService.syncSankalpaProgress('4/5');
+    });
+
+    test('CelestialSkyState resolves Dawn, Noon, Sunset, Sandhya, Night & Solar/Lunar Eclipses accurately', () {
+      final service = PanchangaService();
+      final pan = service.getTodayPanchanga('kn');
+
+      final dawn = CelestialSkyState.resolve(
+        panchanga: pan,
+        lang: 'kn',
+        now: DateTime(2026, 12, 10, 6, 20),
+      );
+      expect(dawn.phase, equals(CelestialPhase.dawnSunrise));
+      expect(dawn.showSun, isTrue);
+      expect(dawn.isSunriseGlow, isTrue);
+
+      final noon = CelestialSkyState.resolve(
+        panchanga: pan,
+        lang: 'kn',
+        now: DateTime(2026, 12, 10, 12, 30),
+      );
+      expect(noon.phase, equals(CelestialPhase.morningNoon));
+      expect(noon.showSun, isTrue);
+      expect(noon.isDarkTopSky, isFalse);
+
+      final sunset = CelestialSkyState.resolve(
+        panchanga: pan,
+        lang: 'kn',
+        now: DateTime(2026, 12, 10, 18, 0),
+      );
+      expect(sunset.phase, equals(CelestialPhase.goldenSunset));
+      expect(sunset.isSunsetGlow, isTrue);
+      expect(sunset.showSun, isTrue);
+      expect(sunset.showMoon, isTrue);
+
+      final sandhya = CelestialSkyState.resolve(
+        panchanga: pan,
+        lang: 'kn',
+        now: DateTime(2026, 12, 10, 19, 19),
+      );
+      expect(sandhya.phase, equals(CelestialPhase.sandhyaTwilight));
+      expect(sandhya.isDarkTopSky, isTrue);
+      expect(sandhya.showMoon, isTrue);
+      expect(sandhya.showStars, isTrue);
+
+      final night = CelestialSkyState.resolve(
+        panchanga: pan,
+        lang: 'kn',
+        now: DateTime(2026, 12, 10, 22, 30),
+      );
+      expect(night.phase, equals(CelestialPhase.ekantaNight));
+      expect(night.showMoon, isTrue);
+      expect(night.showStars, isTrue);
+
+      final solarEc = service.getEclipseInfoForDate(DateTime(2026, 8, 12), 'kn');
+      final solarState = CelestialSkyState.resolve(panchanga: pan, lang: 'kn', eclipseInfo: solarEc);
+      expect(solarState.phase, equals(CelestialPhase.solarEclipse));
+      expect(solarState.showSun, isTrue);
+      expect(solarState.isDarkTopSky, isTrue);
+
+      final lunarEc = service.getEclipseInfoForDate(DateTime(2026, 3, 3), 'kn');
+      final lunarState = CelestialSkyState.resolve(panchanga: pan, lang: 'kn', eclipseInfo: lunarEc);
+      expect(lunarState.phase, equals(CelestialPhase.lunarEclipse));
+      expect(lunarState.showMoon, isTrue);
+      expect(lunarState.showStars, isTrue);
+    });
+
+    testWidgets('CelestialSkyBackdrop renders full-screen gradient and solar/lunar/eclipse painters cleanly', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final service = PanchangaService();
+      final pan = service.getTodayPanchanga('kn');
+
+      for (final state in [
+        CelestialSkyState.resolve(panchanga: pan, lang: 'kn', now: DateTime(2026, 12, 10, 6, 20)),
+        CelestialSkyState.resolve(
+          panchanga: pan,
+          lang: 'kn',
+          eclipseInfo: service.getEclipseInfoForDate(DateTime(2026, 8, 12), 'kn'),
+        ),
+        CelestialSkyState.resolve(
+          panchanga: pan,
+          lang: 'kn',
+          eclipseInfo: service.getEclipseInfoForDate(DateTime(2026, 3, 3), 'kn'),
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox.expand(child: CelestialSkyBackdrop(skyState: state)),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(CelestialSkyBackdrop), findsOneWidget);
+      }
+    });
+
+    testWidgets('DailyPanchangaCard displays live DD/MM/YYYY & HH:MM:SS clock in ASCII numerals and switches country dynamically', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await prefsService.setSelectedLanguage('kn');
+      await prefsService.setClockRegionId('IN');
+
+      final panchangaService = PanchangaService()..setRegionId('IN', notify: false);
+      final reminderService = DevotionalReminderService();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<PreferencesService>.value(value: prefsService),
+            ChangeNotifierProvider<PanchangaService>.value(value: panchangaService),
+            ChangeNotifierProvider<DevotionalReminderService>.value(value: reminderService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                child: DailyPanchangaCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final dateFinder = find.byKey(const ValueKey('panchanga_clock_date'));
+      final timeFinder = find.byKey(const ValueKey('panchanga_clock_time'));
+      final regionBtnFinder = find.byKey(const ValueKey('panchanga_clock_region_btn'));
+
+      expect(dateFinder, findsOneWidget);
+      expect(timeFinder, findsOneWidget);
+      expect(regionBtnFinder, findsOneWidget);
+
+      final dateText = tester.widget<Text>(dateFinder).data!;
+      final timeText = tester.widget<Text>(timeFinder).data!;
+      expect(RegExp(r'^[0-9]{2}/[0-9]{2}/[0-9]{4}$').hasMatch(dateText), isTrue);
+      expect(RegExp(r'^(0[1-9]|1[0-2]):[0-9]{2}:[0-9]{2} (AM|PM)$').hasMatch(timeText), isTrue);
+
+      // Open region picker & switch to USA East
+      await tester.tap(regionBtnFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final usEastFinder = find.byKey(const ValueKey('region_option_US_EAST'));
+      expect(usEastFinder, findsOneWidget);
+      await tester.tap(usEastFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(prefsService.getClockRegionId(), 'US_EAST');
+      expect(panchangaService.regionId, 'US_EAST');
+      expect(find.textContaining('US •'), findsOneWidget);
     });
   });
 }

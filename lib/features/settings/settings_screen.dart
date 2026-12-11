@@ -16,6 +16,10 @@ import '../language/language_selection_screen.dart';
 import '../player/sleep_timer_dialog.dart';
 import '../../services/audio/offline_download_service.dart';
 import '../../services/notifications/devotional_reminder_service.dart';
+import '../../services/panchanga/panchanga_service.dart';
+import '../../services/wisdom/daily_gita_service.dart';
+import '../../services/wisdom/srimad_bhagavatam_service.dart';
+import '../../repositories/song_repository.dart';
 
 import '../../core/theme/temple_theme.dart';
 import '../../widgets/sacred_back_button.dart';
@@ -43,6 +47,74 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _cacheSize = '...';
+  bool _isPreparingOfflinePack = false;
+
+  Future<void> _downloadTempleOfflinePack() async {
+    if (_isPreparingOfflinePack) return;
+    setState(() => _isPreparingOfflinePack = true);
+
+    final prefs = context.read<PreferencesService>();
+    final lang = prefs.getSelectedLanguage();
+
+    try {
+      // 1. Pre-cache month Panchanga calendar
+      try {
+        context.read<PanchangaService>().getMonthCalendarDays(
+              DateTime.now(),
+              lang,
+            );
+      } catch (_) {}
+
+      // 2. Pre-cache next 7 Daily Bhagavad Gita shlokas in chosen language
+      final todayNum = await DailyBhagavadGitaService.getDeviceDayShlokaNumber();
+      for (var i = 0; i < 7; i++) {
+        try {
+          final targetNum = ((todayNum - 1 + i) % 701) + 1;
+          await DailyBhagavadGitaService.fetchShlokaForNumber(targetNum, targetLang: lang);
+        } catch (_) {}
+      }
+
+      // 3. Pre-cache bookmarked Srimad Bhagavatam Adhyaya
+      try {
+        final skandha = prefs.getBhagavatamLastSkandha() ?? 1;
+        final adhyaya = prefs.getBhagavatamLastAdhyaya() ?? 1;
+        await SrimadBhagavatamService.fetchAdhyayaShlokas(
+          skandha: skandha,
+          adhyaya: adhyaya,
+        );
+      } catch (_) {}
+
+      // 4. Pre-cache up to 5 favorite/top devotional songs
+      int songsCached = 0;
+      try {
+        final repo = context.read<SongRepository>();
+        final downloader = context.read<OfflineDownloadService>();
+        final favIds = prefs.getFavoriteSongIds();
+        final targets = repo.allSongs.where((s) => favIds.contains(s.id)).toList();
+        final queue = (targets.isNotEmpty ? targets : repo.allSongs).take(5);
+        for (final song in queue) {
+          final ok = await downloader.downloadSong(song);
+          if (ok) songsCached++;
+        }
+      } catch (_) {}
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF1B5E20),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              lang == 'kn'
+                  ? '✅ ದೇವಾಲಯ/ಪ್ರಯಾಣ ಆಫ್‌ಲೈನ್ ಪ್ಯಾಕ್ ಸಿದ್ಧವಾಗಿದೆ (7 ಗೀತಾ • ಭಾಗವತ • ಪಂಚಾಂಗ • $songsCached ಹಾಡುಗಳು)'
+                  : '✅ Temple Offline Pack Ready (7 Gita • Bhagavatam • Panchanga • $songsCached audio tracks)',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPreparingOfflinePack = false);
+    }
+  }
   String _versionStr = AppConstants.appVersion;
 
   @override
@@ -514,7 +586,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const Divider(height: 1),
 
-                // 2. Temple Theme Selector
+                // 2. Sarala Darshana (Elders / Grandma Easy Mode)
+                SwitchListTile(
+                  secondary: const Icon(Icons.accessibility_new_rounded, color: AppColors.maroonPrimary),
+                  title: Text(
+                    prefs.getSelectedLanguage() == 'kn'
+                        ? 'ಸರಳ ದರ್ಶನ (ಹಿರಿಯರ ಸುಲಭ ಮೋಡ್)'
+                        : _settingsStr('Sarala Darshana (Elders Easy Mode)', prefs.getSelectedLanguage()),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    prefs.getSelectedLanguage() == 'kn'
+                        ? 'ದೊಡ್ಡ ಗುಂಡಿಗಳು ಮತ್ತು ನೇರ ಶ್ರವಣ ಸೌಲಭ್ಯ'
+                        : 'Extra-large cards & 1-tap audio for parents & grandparents',
+                  ),
+                  value: prefs.isSaralaMode(),
+                  activeColor: AppColors.maroonPrimary,
+                  onChanged: (val) => prefs.setSaralaMode(val),
+                ),
+                const Divider(height: 1),
+
+                // 3. Temple Theme Selector
                 ListTile(
                   leading: const Icon(Icons.palette_rounded, color: AppColors.maroonPrimary),
                   title: Text(_settingsStr('Sacred Temple Theme', prefs.getSelectedLanguage()), style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -574,6 +666,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       builder: (_) => const SleepTimerDialog(),
                     );
                   },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: _isPreparingOfflinePack
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.maroonPrimary),
+                        )
+                      : const Icon(Icons.offline_pin_rounded, color: AppColors.maroonPrimary),
+                  title: Text(
+                    prefs.getSelectedLanguage() == 'kn'
+                        ? 'ದೇವಾಲಯ & ಪ್ರಯಾಣ ಆಫ್‌ಲೈನ್ ಪ್ಯಾಕ್'
+                        : _settingsStr('Temple & Travel Offline Pack', prefs.getSelectedLanguage()),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    prefs.getSelectedLanguage() == 'kn'
+                        ? 'ಗೀತಾ, ಭಾಗವತ, ಪಂಚಾಂಗ ಮತ್ತು ಭಜನೆಗಳನ್ನು ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಬಳಸಲು ಉಳಿಸಿ'
+                        : '1-Tap download of 7-day Gita, Bhagavatam, Panchanga & Favorites',
+                  ),
+                  trailing: const Icon(Icons.download_for_offline_outlined, color: AppColors.maroonPrimary),
+                  onTap: _isPreparingOfflinePack ? null : _downloadTempleOfflinePack,
                 ),
               ],
             ),

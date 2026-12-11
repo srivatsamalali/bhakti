@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/localization/devotional_localizations.dart';
 import '../../services/preferences/preferences_service.dart';
 import '../../widgets/sacred_geometry_watermark.dart';
+import '../sankalpa/sankalpa_model.dart';
+import '../sankalpa/sankalpa_service.dart';
 
 enum JapaBeadType {
   rudraksha,
@@ -283,6 +286,8 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
   JapaBeadType _selectedBeadType = JapaBeadType.rudraksha;
   bool _hapticEnabled = true;
   bool _soundEnabled = true;
+  int _pacerIntervalSeconds = 0; // 0 = manual, 3 / 5 / 8s eyes-closed pacer
+  Timer? _pacerTimer;
 
   late final AnimationController _beadPulseController;
   late final AnimationController _celebrationController;
@@ -351,11 +356,27 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
 
   @override
   void dispose() {
+    _pacerTimer?.cancel();
     _beadPulseController.dispose();
     _celebrationController.dispose();
     _clickPlayer.dispose();
     _audioPlayer.dispose();
     super.dispose();
+  }
+
+  void _setPacerInterval(int seconds) {
+    HapticFeedback.selectionClick();
+    _pacerTimer?.cancel();
+    setState(() => _pacerIntervalSeconds = seconds);
+    if (seconds > 0) {
+      _pacerTimer = Timer.periodic(Duration(seconds: seconds), (_) {
+        if (!mounted) {
+          _pacerTimer?.cancel();
+          return;
+        }
+        _onBeadTapped();
+      });
+    }
   }
 
   static const MethodChannel _hapticChannel = MethodChannel('com.bhakti.devotional/haptics');
@@ -400,6 +421,16 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
       _currentBead++;
       _totalLifetimeChants++;
 
+      // Distinct quarter-mala tactile checkpoint at beads 27, 54, 81 for eyes-closed meditation
+      if (_currentBead == 27 || _currentBead == 54 || _currentBead == 81) {
+        if (_hapticEnabled) {
+          HapticFeedback.mediumImpact();
+          Future.delayed(const Duration(milliseconds: 90), () {
+            if (mounted) HapticFeedback.mediumImpact();
+          });
+        }
+      }
+
       if (_currentBead >= 108) {
         _onMalaCompleted();
       }
@@ -427,15 +458,31 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
     }
 
     final currentLang = context.read<PreferencesService>().getSelectedLanguage();
+    SankalpaModel? eligibleSankalpa;
+    SankalpaService? sankalpaService;
+    try {
+      sankalpaService = Provider.of<SankalpaService>(context, listen: false);
+      eligibleSankalpa = sankalpaService.findCheckInEligibleForCategory('japa');
+    } catch (_) {}
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF7A1C28),
         behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: eligibleSankalpa != null ? 6 : 3),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: Color(0xFFD4AF37), width: 1.2),
         ),
+        action: eligibleSankalpa != null && sankalpaService != null
+            ? SnackBarAction(
+                label: currentLang == 'kn' ? 'ಸಂಕಲ್ಪ ಗುರುತಿಸಿ' : 'Log Sankalpa',
+                textColor: const Color(0xFFFFE082),
+                onPressed: () {
+                  sankalpaService?.checkInToday(eligibleSankalpa!.id);
+                },
+              )
+            : null,
         content: Row(
           children: [
             const Icon(Icons.stars_rounded, color: Color(0xFFFFD54F), size: 26),
@@ -663,18 +710,26 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      activeMantra.getLocalizedTitle(currentLang),
-                                      style: const TextStyle(
-                                        color: Color(0xFF7A1C28),
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14.5,
+                                    Flexible(
+                                      child: Text(
+                                        activeMantra.getLocalizedTitle(currentLang),
+                                        style: const TextStyle(
+                                          color: Color(0xFF7A1C28),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14.5,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      '• ${activeMantra.getLocalizedDeity(currentLang)}',
-                                      style: const TextStyle(color: Color(0xFF8C6D3B), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                    Flexible(
+                                      child: Text(
+                                        '• ${activeMantra.getLocalizedDeity(currentLang)}',
+                                        style: const TextStyle(color: Color(0xFF8C6D3B), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -868,38 +923,82 @@ class _JapaMalaScreenState extends State<JapaMalaScreen>
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                   child: Column(
                     children: [
+                      // Hands-Free Eyes-Closed Breathing Japa Pacer
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [0, 3, 5, 8].map((sec) {
+                            final isSelected = _pacerIntervalSeconds == sec;
+                            final label = sec == 0
+                                ? (currentLang == 'kn' ? 'ಕೈಯಾರೆ (Manual)' : 'Manual Tap')
+                                : (currentLang == 'kn' ? '🧘 ಸ್ವಯಂ ${sec}s' : '🧘 Pacer ${sec}s');
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: ChoiceChip(
+                                label: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: isSelected ? Colors.white : const Color(0xFF5D4037),
+                                  ),
+                                ),
+                                selected: isSelected,
+                                selectedColor: sec == 0 ? const Color(0xFF7A1C28) : const Color(0xFF1B5E20),
+                                backgroundColor: const Color(0xFFFFFAF0),
+                                visualDensity: VisualDensity.compact,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? (sec == 0 ? const Color(0xFF7A1C28) : const Color(0xFF2E7D32))
+                                        : const Color(0xFFE8DCC8),
+                                  ),
+                                ),
+                                onSelected: (_) => _setPacerInterval(sec),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
                       // Bead Selector Chips
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: JapaBeadType.values.map((type) {
-                          final isSelected = _selectedBeadType == type;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ChoiceChip(
-                              label: Text(
-                                DevotionalLocalizations.beadTypeName(type.name, currentLang),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: isSelected ? Colors.white : const Color(0xFF6B584C),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: JapaBeadType.values.map((type) {
+                            final isSelected = _selectedBeadType == type;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: ChoiceChip(
+                                label: Text(
+                                  DevotionalLocalizations.beadTypeName(type.name, currentLang),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: isSelected ? Colors.white : const Color(0xFF6B584C),
+                                  ),
                                 ),
-                              ),
-                              selected: isSelected,
-                              selectedColor: const Color(0xFF7A1C28),
-                              backgroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(
-                                  color: isSelected ? const Color(0xFF7A1C28) : const Color(0xFFE8DCC8),
+                                selected: isSelected,
+                                selectedColor: const Color(0xFF7A1C28),
+                                backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(
+                                    color: isSelected ? const Color(0xFF7A1C28) : const Color(0xFFE8DCC8),
+                                  ),
                                 ),
+                                onSelected: (_) {
+                                  HapticFeedback.mediumImpact();
+                                  setState(() => _selectedBeadType = type);
+                                },
                               ),
-                              onSelected: (_) {
-                                HapticFeedback.mediumImpact();
-                                setState(() => _selectedBeadType = type);
-                              },
-                            ),
-                          );
-                        }).toList(),
+                            );
+                          }).toList(),
+                        ),
                       ),
                       const SizedBox(height: 10),
 
@@ -1071,13 +1170,20 @@ class _JapaMalaRingPainter extends CustomPainter {
 
       final isPast = i < currentBead;
       final isActive = i == currentBead;
+      final isCheckpoint = i == 27 || i == 54 || i == 81;
 
-      final beadRadius = isActive ? 7.5 : (isPast ? 4.8 : 3.8);
+      final beadRadius = isActive ? 7.8 : (isCheckpoint ? 5.8 : (isPast ? 4.8 : 3.8));
 
       final beadPaint = Paint();
       if (isActive) {
         beadPaint.color = const Color(0xFFD35400);
-        // Aura glow around the active chanting bead
+        // Double aura halo around active bead for orbital breathing feel
+        canvas.drawCircle(
+          beadCenter,
+          beadRadius + 6.5,
+          Paint()
+            ..color = const Color(0xFFFFD54F).withOpacity(0.32),
+        );
         canvas.drawCircle(
           beadCenter,
           beadRadius + 4.0,
@@ -1085,6 +1191,8 @@ class _JapaMalaRingPainter extends CustomPainter {
             ..color = const Color(0xFFFFB300).withOpacity(0.6)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
         );
+      } else if (isCheckpoint) {
+        beadPaint.color = const Color(0xFFD4AF37);
       } else if (isPast) {
         beadPaint.color = accentColor;
       } else {

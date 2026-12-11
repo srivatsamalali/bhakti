@@ -10,6 +10,7 @@ import '../../../services/preferences/preferences_service.dart';
 import '../../../services/wisdom/special_day_intelligence_service.dart';
 import '../../../services/wisdom/daily_gita_service.dart';
 import '../../../services/notifications/devotional_reminder_service.dart';
+import '../../../widgets/highlighted_chant_text.dart';
 import '../../../widgets/sacred_filigree_border.dart';
 
 /// 2-Page Sanctum Opening Modal featuring:
@@ -47,6 +48,9 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
 
   bool _isPlayingGitaAudio = false;
   bool _isPlayingGitaMeaning = false;
+  bool _isGitaMemorizeMode = false;
+  int? _activeGitaSegment;
+  bool _isGitaRepeatGap = false;
 
   int _shlokaNumber = 1;
   BhagavadGitaVerse? _gitaVerse;
@@ -316,21 +320,45 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
   Future<void> _togglePlayGitaShloka(String text, String lang) async {
     if (_isPlayingGitaAudio) {
       await BhagavatamSpeechEngine.instance.stop();
-      if (mounted) setState(() => _isPlayingGitaAudio = false);
+      if (mounted) {
+        setState(() {
+          _isPlayingGitaAudio = false;
+          _activeGitaSegment = null;
+          _isGitaRepeatGap = false;
+        });
+      }
       return;
     }
 
     setState(() {
       _isPlayingGitaMeaning = false;
       _isPlayingGitaAudio = true;
+      _activeGitaSegment = 0;
+      _isGitaRepeatGap = false;
     });
     await BhagavatamSpeechEngine.instance.chantVerse(
       id: 'daily_gita_$_shlokaNumber',
       verseText: text,
       targetLang: lang,
       bhava: BhavaEmotion.tattvaJnana,
+      repeatCount: _isGitaMemorizeMode ? 2 : 1,
+      repeatPauseMs: _isGitaMemorizeMode ? 2200 : 0,
+      onSegmentChanged: (segIdx, _, __, isGap) {
+        if (mounted && _isPlayingGitaAudio) {
+          setState(() {
+            _activeGitaSegment = segIdx;
+            _isGitaRepeatGap = isGap;
+          });
+        }
+      },
       onComplete: () {
-        if (mounted) setState(() => _isPlayingGitaAudio = false);
+        if (mounted) {
+          setState(() {
+            _isPlayingGitaAudio = false;
+            _activeGitaSegment = null;
+            _isGitaRepeatGap = false;
+          });
+        }
       },
     );
   }
@@ -338,7 +366,13 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
   Future<void> _togglePlayGitaMeaning(String meaningText, String lang) async {
     if (_isPlayingGitaMeaning) {
       await BhagavatamSpeechEngine.instance.stop();
-      if (mounted) setState(() => _isPlayingGitaMeaning = false);
+      if (mounted) {
+        setState(() {
+          _isPlayingGitaMeaning = false;
+          _activeGitaSegment = null;
+          _isGitaRepeatGap = false;
+        });
+      }
       return;
     }
 
@@ -347,6 +381,8 @@ class _SpecialDayModalDialogState extends State<SpecialDayModalDialog> {
     setState(() {
       _isPlayingGitaAudio = false;
       _isPlayingGitaMeaning = true;
+      _activeGitaSegment = null;
+      _isGitaRepeatGap = false;
     });
     await BhagavatamSpeechEngine.instance.narrateMeaning(
       id: 'daily_gita_$_shlokaNumber',
@@ -641,6 +677,8 @@ ${gita.getMeaning(lang)}
                                 setState(() {
                                   _isPlayingGitaAudio = false;
                                   _isPlayingGitaMeaning = false;
+                                  _activeGitaSegment = null;
+                                  _isGitaRepeatGap = false;
                                 });
                               }
                               prefs.setSelectedLanguage(newLang);
@@ -1496,9 +1534,11 @@ ${gita.getMeaning(lang)}
             ),
             child: Column(
               children: [
-                SelectableText(
-                  gita.sanskrit,
+                HighlightedChantText(
+                  text: gita.sanskrit,
                   textAlign: TextAlign.center,
+                  activeSegmentIndex: _isPlayingGitaAudio ? _activeGitaSegment : null,
+                  isRepeatGap: _isGitaRepeatGap,
                   style: TextStyle(
                     fontSize: 15 * fontScale,
                     fontWeight: FontWeight.bold,
@@ -1515,14 +1555,37 @@ ${gita.getMeaning(lang)}
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Divider(color: Color(0xFFD4AF37), thickness: 0.7),
                   ),
-                  SelectableText(
-                    gita.verseByLang[currentLang]!,
+                  HighlightedChantText(
+                    text: gita.verseByLang[currentLang]!,
                     textAlign: TextAlign.center,
+                    activeSegmentIndex: _isPlayingGitaAudio ? _activeGitaSegment : null,
+                    isRepeatGap: _isGitaRepeatGap,
                     style: TextStyle(
                       fontSize: 13.5 * fontScale,
                       fontWeight: FontWeight.w600,
                       color: const Color(0xFF7C2D12),
                       height: 1.5,
+                    ),
+                  ),
+                ],
+                if (_isPlayingGitaAudio && _isGitaRepeatGap) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF81C784)),
+                    ),
+                    child: Text(
+                      currentLang == 'kn'
+                          ? '🗣️ ಈಗ ನೀವು ಪುನಃ ಹೇಳಿ...'
+                          : (currentLang == 'hi' ? '🗣️ अब आप दोहराएं...' : '🗣️ Your turn — repeat aloud...'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1B5E20),
+                      ),
                     ),
                   ),
                 ],
@@ -1563,7 +1626,49 @@ ${gita.getMeaning(lang)}
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Call & Response Memorize (2x Repeat + Pause)',
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _isGitaMemorizeMode = !_isGitaMemorizeMode);
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    decoration: BoxDecoration(
+                      color: _isGitaMemorizeMode ? const Color(0xFFE8F5E9) : const Color(0xFFFFF8EE),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _isGitaMemorizeMode ? const Color(0xFF2E7D32) : const Color(0xFFE2C99A),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.repeat_rounded,
+                          size: 15,
+                          color: _isGitaMemorizeMode ? const Color(0xFF1B5E20) : const Color(0xFF8B1E1E),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '2x',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: _isGitaMemorizeMode ? const Color(0xFF1B5E20) : const Color(0xFF8B1E1E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               SizedBox(
                 height: 40,
                 child: OutlinedButton.icon(

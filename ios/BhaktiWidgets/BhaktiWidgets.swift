@@ -358,7 +358,8 @@ struct Provider: TimelineProvider {
             isPlaying: true,
             isFavorite: true,
             activeIndex: 0,
-            activeCategory: "All"
+            activeCategory: "All",
+            dailyBanner: ""
         )
     }
 
@@ -388,6 +389,7 @@ struct Provider: TimelineProvider {
         let currentTime = userDefaults?.string(forKey: "widget_current_time") ?? "01:24"
         let isPlaying = userDefaults?.bool(forKey: "widget_is_playing") ?? true
         let isFavorite = userDefaults?.bool(forKey: "widget_is_favorite") ?? true
+        let dailyBanner = userDefaults?.string(forKey: "widget_daily_banner") ?? ""
 
         return BhaktiEntry(
             date: Date(),
@@ -400,7 +402,8 @@ struct Provider: TimelineProvider {
             isPlaying: isPlaying,
             isFavorite: isFavorite,
             activeIndex: activeIndex,
-            activeCategory: activeCategory
+            activeCategory: activeCategory,
+            dailyBanner: dailyBanner
         )
     }
 }
@@ -417,6 +420,7 @@ struct BhaktiEntry: TimelineEntry {
     let isFavorite: Bool
     let activeIndex: Int
     let activeCategory: String
+    let dailyBanner: String
 }
 
 // MARK: - Medium Narrow Horizontal Widget View
@@ -727,6 +731,13 @@ struct BhaktiWidgetsEntryView: View {
                     .font(.system(size: 8.5, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.70))
                     .lineLimit(1)
+
+                if !entry.dailyBanner.isEmpty {
+                    Text(entry.dailyBanner)
+                        .font(.system(size: 7.2, weight: .semibold))
+                        .foregroundColor(Color(red: 0.98, green: 0.85, blue: 0.45))
+                        .lineLimit(1)
+                }
             }
         }
     }

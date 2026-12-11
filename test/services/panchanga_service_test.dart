@@ -88,5 +88,40 @@ void main() {
       expect(eclipseDay.isGrahana, isTrue);
       expect(eclipseDay.grahanaName, isNotNull);
     });
+
+    test('RegionalClockResolver formats DD/MM/YYYY and 12-hour HH:MM:SS AM/PM in ASCII digits per region/country', () {
+      final utcInstant = DateTime.utc(2026, 12, 10, 19, 30, 45);
+      final asciiDateRe = RegExp(r'^[0-9]{2}/[0-9]{2}/[0-9]{4}$');
+      final asciiTimeRe = RegExp(r'^(0[1-9]|1[0-2]):[0-9]{2}:[0-9]{2} (AM|PM)$');
+
+      final india = RegionalClockResolver.resolve(regionId: 'IN', referenceNow: utcInstant);
+      expect(india.dateText, '11/12/2026');
+      expect(india.timeText, '01:00:45 AM');
+      expect(asciiDateRe.hasMatch(india.dateText), isTrue);
+      expect(asciiTimeRe.hasMatch(india.timeText), isTrue);
+      expect(india.countryCode, 'IN');
+
+      final usEast = RegionalClockResolver.resolve(regionId: 'US_EAST', referenceNow: utcInstant);
+      expect(usEast.dateText, '10/12/2026');
+      expect(usEast.timeText, '02:30:45 PM');
+      expect(asciiDateRe.hasMatch(usEast.dateText), isTrue);
+      expect(asciiTimeRe.hasMatch(usEast.timeText), isTrue);
+      expect(usEast.countryCode, 'US');
+
+      final london = RegionalClockResolver.resolve(regionId: 'GB', referenceNow: utcInstant);
+      expect(london.dateText, '10/12/2026');
+      expect(london.timeText, '07:30:45 PM');
+      expect(london.countryCode, 'GB');
+
+      final dubai = RegionalClockResolver.resolve(regionId: 'AE', referenceNow: utcInstant);
+      expect(dubai.dateText, '10/12/2026');
+      expect(dubai.timeText, '11:30:45 PM');
+      expect(dubai.countryCode, 'AE');
+
+      final tokyo = RegionalClockResolver.resolve(regionId: 'JP', referenceNow: utcInstant);
+      expect(tokyo.dateText, '11/12/2026');
+      expect(tokyo.timeText, '04:30:45 AM');
+      expect(tokyo.countryCode, 'JP');
+    });
   });
 }

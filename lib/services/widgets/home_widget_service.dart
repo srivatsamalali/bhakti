@@ -93,6 +93,52 @@ class HomeWidgetService {
     }
   }
 
+  /// Syncs live Panchanga (Tithi, Nakshatra, Rahukala), Gita quote, and active Sankalpa progress
+  /// to both iOS and Android Home/Lock widgets.
+  static Future<void> syncDailyEssentials({
+    required String tithi,
+    required String nakshatra,
+    required String rahuKalam,
+    required String gitaLine,
+    String? sankalpaProgress,
+  }) async {
+    if (kIsWeb || (!Platform.isIOS && !Platform.isAndroid)) return;
+    try {
+      final cleanTithi = tithi.split('(').first.trim();
+      final cleanNak = nakshatra.split('(').first.trim();
+      final rahuShort = rahuKalam.trim();
+      final sankalpaTag = (sankalpaProgress != null && sankalpaProgress.isNotEmpty)
+          ? ' • 🙏 $sankalpaProgress'
+          : '';
+      final banner = '$cleanTithi • $cleanNak • $rahuShort$sankalpaTag';
+
+      await HomeWidget.saveWidgetData<String>('widget_panchanga_tithi', cleanTithi);
+      await HomeWidget.saveWidgetData<String>('widget_panchanga_nakshatra', cleanNak);
+      await HomeWidget.saveWidgetData<String>('widget_panchanga_rahu', rahuShort);
+      await HomeWidget.saveWidgetData<String>('widget_daily_gita_quote', gitaLine);
+      await HomeWidget.saveWidgetData<String>('widget_sankalpa_progress', sankalpaProgress ?? '');
+      await HomeWidget.saveWidgetData<String>('widget_daily_banner', banner);
+
+      await HomeWidget.updateWidget(
+        name: androidWidgetName,
+        iOSName: iOSWidgetName,
+      );
+    } catch (e) {
+      debugPrint('HomeWidgetService syncDailyEssentials error: $e');
+    }
+  }
+
+  static Future<void> syncSankalpaProgress(String progressLabel) async {
+    if (kIsWeb || (!Platform.isIOS && !Platform.isAndroid)) return;
+    try {
+      await HomeWidget.saveWidgetData<String>('widget_sankalpa_progress', progressLabel);
+      await HomeWidget.updateWidget(
+        name: androidWidgetName,
+        iOSName: iOSWidgetName,
+      );
+    } catch (_) {}
+  }
+
   static String _formatDuration(int seconds) {
     if (seconds <= 0) return '00:00';
     final m = seconds ~/ 60;

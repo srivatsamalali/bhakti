@@ -367,6 +367,17 @@ class PreferencesService extends ChangeNotifier {
   static const String keyScriptureFontScale = 'bhakti_scripture_font_scale';
   static const String keyBhagavatamLastSkandha = 'bhakti_bhagavatam_last_skandha';
   static const String keyBhagavatamLastAdhyaya = 'bhakti_bhagavatam_last_adhyaya';
+  static const String keySaralaMode = 'bhakti_sarala_elder_mode';
+
+  bool isSaralaMode() {
+    return _prefs.getBool(keySaralaMode) ?? false;
+  }
+
+  Future<bool> setSaralaMode(bool enabled) async {
+    final res = await _prefs.setBool(keySaralaMode, enabled);
+    notifyListeners();
+    return res;
+  }
 
   double getScriptureFontScale() {
     return (_prefs.getDouble(keyScriptureFontScale) ?? 1.0).clamp(0.85, 1.5);
@@ -398,6 +409,19 @@ class PreferencesService extends ChangeNotifier {
     } else {
       await _prefs.remove(keyBhagavatamLastAdhyaya);
     }
+    notifyListeners();
+    return res;
+  }
+
+  // --- Regional Panchanga Clock ---
+  static const String keyClockRegionId = 'bhakti_clock_region_id';
+
+  String getClockRegionId() {
+    return _prefs.getString(keyClockRegionId) ?? 'auto';
+  }
+
+  Future<bool> setClockRegionId(String regionId) async {
+    final res = await _prefs.setString(keyClockRegionId, regionId);
     notifyListeners();
     return res;
   }

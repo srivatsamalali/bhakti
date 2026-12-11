@@ -8,7 +8,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../repositories/song_repository.dart';
 import '../../services/audio/audio_player_service.dart';
+import '../../services/panchanga/panchanga_service.dart';
 import '../../services/preferences/preferences_service.dart';
+import '../../services/widgets/home_widget_service.dart';
+import '../../services/wisdom/daily_gita_service.dart';
 import '../ai/bhakti_ai_screen.dart';
 import '../language/language_selection_screen.dart';
 import '../search/search_screen.dart';
@@ -17,8 +20,11 @@ import '../songs/song_details_screen.dart';
 import '../../widgets/divine_music_visualizer.dart';
 import '../../widgets/shimmer_song_tile.dart';
 import '../../widgets/sacred_filigree_border.dart';
+import 'widgets/celestial_sky_backdrop.dart';
 import 'widgets/daily_panchanga_card.dart';
 import 'widgets/daily_shloka_card.dart';
+import 'widgets/nitya_vidhi_card.dart';
+import 'widgets/sarala_darshana_view.dart';
 import 'widgets/srimad_bhagavatha_section.dart';
 import '../../core/theme/temple_theme.dart';
 import '../pooja/sacred_temple_map_screen.dart';
@@ -46,8 +52,28 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncDailyWidgetEssentials();
       _checkAndShowSpecialDayModal();
     });
+  }
+
+  Future<void> _syncDailyWidgetEssentials() async {
+    try {
+      final prefs = context.read<PreferencesService>();
+      final lang = prefs.getSelectedLanguage();
+      final panchanga = context.read<PanchangaService>().getTodayPanchanga(lang);
+      final gita = DailyBhagavadGitaService.getTodayGitaShloka();
+      final activeSankalpa = context.read<SankalpaService>().activeSankalpa;
+      await HomeWidgetService.syncDailyEssentials(
+        tithi: panchanga.tithi,
+        nakshatra: panchanga.nakshatra,
+        rahuKalam: panchanga.rahuKalam,
+        gitaLine: gita.getMeaning(lang),
+        sankalpaProgress: activeSankalpa != null
+            ? '${activeSankalpa.completedDays}/${activeSankalpa.targetDays}'
+            : null,
+      );
+    } catch (_) {}
   }
 
   Future<void> _checkAndShowSpecialDayModal() async {
@@ -228,29 +254,51 @@ class _HomeScreenState extends State<HomeScreen> {
     final displayedSongs = allSongs;
 
     final templeTheme = TempleTheme.fromId(prefs.getTempleThemeId());
+    final panchangaService = context.watch<PanchangaService>();
+    final regionalNow = panchangaService.getRegionalNow();
+    final todayPanchanga = panchangaService.getTodayPanchanga(currentLang);
+    final eclipseInfo = panchangaService.getEclipseInfoForDate(regionalNow, currentLang);
+    final skyState = CelestialSkyState.resolve(
+      now: regionalNow,
+      panchanga: todayPanchanga,
+      lang: currentLang,
+      eclipseInfo: eclipseInfo,
+    );
 
-    return Scaffold(
-      backgroundColor: templeTheme.backgroundColor,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: templeTheme.primaryColor,
-          backgroundColor: Colors.white,
-          onRefresh: () async {
-            await songRepo.loadSongs();
-          },
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            slivers: [
-              // --- Clean, High-Performance Top Header Bar ---
-              SliverToBoxAdapter(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isDesktop = constraints.maxWidth >= 700;
-                    final isCompact = constraints.maxWidth < 420;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: skyState.isDarkTopSky ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            // Full-screen flowing celestial gradient + Sun, Moon, Stars, Sunrise, Sunset & Eclipse effects
+            Positioned.fill(
+              child: CelestialSkyBackdrop(skyState: skyState),
+            ),
+            SafeArea(
+              bottom: false,
+              child: RefreshIndicator(
+                color: templeTheme.primaryColor,
+                backgroundColor: Colors.white,
+                onRefresh: () async {
+                  await songRepo.loadSongs();
+                },
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                  slivers: [
+                    // --- Top Header Over Full-Screen Living Sky ---
+                    SliverToBoxAdapter(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isDesktop = constraints.maxWidth >= 700;
+                          final isCompact = constraints.maxWidth < 420;
 
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                                child: Row(
                         children: [
                           // Show logo and title only on mobile when left sidebar is absent
                           if (!isDesktop) ...[
@@ -288,8 +336,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
-                                color: templeTheme.primaryColor,
+                                color: skyState.isDarkTopSky
+                                    ? const Color(0xFFFFE082)
+                                    : templeTheme.primaryColor,
                                 letterSpacing: 1.1,
+                                shadows: skyState.isDarkTopSky
+                                    ? [const Shadow(color: Colors.black38, blurRadius: 4)]
+                                    : null,
                               ),
                             ),
                             const Spacer(),
@@ -575,10 +628,54 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ],
                       ),
-                    );
-                  },
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                                decoration: BoxDecoration(
+                                  color: skyState.isDarkTopSky
+                                      ? Colors.black.withOpacity(0.28)
+                                      : Colors.white.withOpacity(0.62),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: skyState.isDarkTopSky
+                                        ? const Color(0xFFFFE082).withOpacity(0.35)
+                                        : const Color(0xFFD4AF37).withOpacity(0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  skyState.label,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: skyState.isDarkTopSky
+                                        ? const Color(0xFFFFE082)
+                                        : templeTheme.primaryColor,
+                                    letterSpacing: 0.3,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+
+              // --- Conditional Elders Sarala Darshana Sanctuary ---
+              if (prefs.isSaralaMode()) ...[
+                const SliverToBoxAdapter(child: SaralaDarshanaView()),
+              ] else ...[
+                // --- 1-Tap Morning / Sandhya Nitya Vidhi ---
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: NityaVidhiCard(),
+                  ),
                 ),
-              ),
 
               // --- Daily Vedic Panchanga & Festivals ---
               const SliverToBoxAdapter(
@@ -1358,9 +1455,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
+              // 1-Tap Switch to Elders / Grandma Easy Mode
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      prefs.setSaralaMode(true);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: templeTheme.primaryColor,
+                      backgroundColor: const Color(0xFFFFF8E8),
+                      side: const BorderSide(color: Color(0xFFD4AF37), width: 1.2),
+                      minimumSize: const Size(double.infinity, 46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: const Text('🪷', style: TextStyle(fontSize: 18)),
+                    label: Text(
+                      currentLang == 'kn'
+                          ? 'ಸರಳ ದರ್ಶನ (ಹಿರಿಯರ ಸುಲಭ ಮೋಡ್)'
+                          : 'Switch to Sarala Darshana (Elders Easy Mode)',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ),
+
               const SliverToBoxAdapter(child: SizedBox(height: 150)),
+              ],
             ],
           ),
+        ),
+      ),
+          ],
         ),
       ),
     );

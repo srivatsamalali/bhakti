@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/widgets/home_widget_service.dart';
 import 'sankalpa_model.dart';
 
 class SankalpaService extends ChangeNotifier {
@@ -20,6 +21,18 @@ class SankalpaService extends ChangeNotifier {
     }
   }
 
+  /// Finds the best unfulfilled Sankalpa that has not yet checked in today,
+  /// prioritizing [category] (e.g. 'japa', 'pooja', 'stotra') and falling back to active vow.
+  SankalpaModel? findCheckInEligibleForCategory(String category) {
+    final matching = _sankalpas.where(
+      (s) => s.category == category && !s.isVowFulfilled && !s.isCompletedToday,
+    );
+    if (matching.isNotEmpty) return matching.first;
+    final active = activeSankalpa;
+    if (active != null && !active.isCompletedToday) return active;
+    return null;
+  }
+
   SankalpaService() {
     init();
   }
@@ -29,25 +42,27 @@ class SankalpaService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final dataStr = prefs.getString(_storageKey);
-      if (dataStr != null && dataStr.isNotEmpty) {
-        final List<dynamic> list = jsonDecode(dataStr);
-        _sankalpas = list.map((item) => SankalpaModel.fromMap(item)).toList();
-      } else {
-        // Create an initial default Sankalpa to inspire the devotee
-        final defaultSankalpa = SankalpaModel(
-          id: 'default_21_days_pooja',
-          title: '21-Day Pratahkaala Pooja',
-          intention: 'Lighting morning lamp & offering daily sacred prayer',
-          targetDays: 21,
-          completedDays: 0,
-          lastCompletedDate: '',
-          currentStreak: 0,
-          startDate: DateTime.now().toIso8601String().substring(0, 10),
-          category: 'pooja',
-          isActive: true,
-        );
-        _sankalpas = [defaultSankalpa];
-        await _saveToDisk(prefs);
+      if (_sankalpas.isEmpty) {
+        if (dataStr != null && dataStr.isNotEmpty) {
+          final List<dynamic> list = jsonDecode(dataStr);
+          _sankalpas = list.map((item) => SankalpaModel.fromMap(item)).toList();
+        } else {
+          // Create an initial default Sankalpa to inspire the devotee
+          final defaultSankalpa = SankalpaModel(
+            id: 'default_21_days_pooja',
+            title: '21-Day Pratahkaala Pooja',
+            intention: 'Lighting morning lamp & offering daily sacred prayer',
+            targetDays: 21,
+            completedDays: 0,
+            lastCompletedDate: '',
+            currentStreak: 0,
+            startDate: DateTime.now().toIso8601String().substring(0, 10),
+            category: 'pooja',
+            isActive: true,
+          );
+          _sankalpas = [defaultSankalpa];
+          await _saveToDisk(prefs);
+        }
       }
     } catch (e) {
       debugPrint('SankalpaService load error: $e');
@@ -88,6 +103,7 @@ class SankalpaService extends ChangeNotifier {
     _sankalpas = _sankalpas.map((s) => s.copyWith(isActive: false)).toList();
     _sankalpas.insert(0, newSankalpa);
     await _saveToDisk();
+    HomeWidgetService.syncSankalpaProgress('0/$targetDays');
     notifyListeners();
   }
 
@@ -120,6 +136,7 @@ class SankalpaService extends ChangeNotifier {
 
     _sankalpas[index] = updated;
     await _saveToDisk();
+    HomeWidgetService.syncSankalpaProgress('${updated.completedDays}/${updated.targetDays}');
     notifyListeners();
     return true;
   }

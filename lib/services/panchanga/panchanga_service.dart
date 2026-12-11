@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../wisdom/special_day_intelligence_service.dart';
+import 'regional_clock.dart';
+export 'regional_clock.dart';
 
 class PanchangaData {
   final String tithi;
@@ -89,6 +91,32 @@ class VedicDayInfo {
     this.isHunnime = false,
     this.isGrahana = false,
     this.grahanaName,
+  });
+}
+
+class LiveMuhurtaEvaluation {
+  final String kind; // 'brahma', 'abhijit', 'rahu', 'yama', 'gulika', 'neutral'
+  final bool isAuspiciousNow;
+  final bool isCautionNow;
+  final double solarProgress; // 0.0..1.0 between sunrise and sunset
+  final double abhijitStartRatio;
+  final double abhijitEndRatio;
+  final double rahuStartRatio;
+  final double rahuEndRatio;
+  final String badgeLabel;
+  final String countdownLabel;
+
+  const LiveMuhurtaEvaluation({
+    required this.kind,
+    required this.isAuspiciousNow,
+    required this.isCautionNow,
+    required this.solarProgress,
+    required this.abhijitStartRatio,
+    required this.abhijitEndRatio,
+    required this.rahuStartRatio,
+    required this.rahuEndRatio,
+    required this.badgeLabel,
+    required this.countdownLabel,
   });
 }
 
@@ -212,9 +240,37 @@ class PanchangaService with ChangeNotifier {
   bool _isFetchingHoroscope = false;
   DateTime? _lastHoroscopeFetchDate;
 
+  String _regionId = 'auto';
+
+  String get regionId => _regionId;
   bool get isLoading => _isLoading;
   bool get isFetchingHoroscope => _isFetchingHoroscope;
   Map<String, String> get liveHoroscopes => _liveHoroscopes;
+
+  /// Resolves current date/time snapshot (`DD/MM/YYYY`, `HH:MM:SS`) for the active region/country.
+  RegionalClockSnapshot getClockSnapshot({DateTime? referenceNow}) {
+    return RegionalClockResolver.resolve(
+      regionId: _regionId,
+      referenceNow: referenceNow,
+    );
+  }
+
+  /// Active region's local wall-clock [DateTime].
+  DateTime getRegionalNow({DateTime? referenceNow}) {
+    return getClockSnapshot(referenceNow: referenceNow).wallTime;
+  }
+
+  /// Updates the active clock & Panchanga region and invalidates day cache when changed.
+  void setRegionId(String newRegionId, {bool notify = true}) {
+    final normalized = newRegionId.trim().isEmpty ? 'auto' : newRegionId.trim();
+    if (_regionId == normalized) return;
+    _regionId = normalized;
+    _cachedData = null;
+    _lastFetchDate = null;
+    if (notify) {
+      notifyListeners();
+    }
+  }
 
   /// Fetches daily live horoscope data from online astrological feeds with local caching
   Future<void> fetchLiveRashiBhavishya({bool forceRefresh = false}) async {
@@ -313,7 +369,7 @@ class PanchangaService with ChangeNotifier {
 
   // Real-time live fetch with precision astronomical ephemeris
   Future<PanchangaData> getPanchangaForLanguage(String langCode, {bool forceRefresh = false}) async {
-    final now = DateTime.now();
+    final now = getRegionalNow();
     final isSameDay = _lastFetchDate != null &&
         _lastFetchDate!.year == now.year &&
         _lastFetchDate!.month == now.month &&
@@ -343,10 +399,16 @@ class PanchangaService with ChangeNotifier {
   }
 
   PanchangaData getTodayPanchanga(String langCode) {
-    if (_cachedData != null && _cachedLang == langCode) {
+    final now = getRegionalNow();
+    if (_cachedData != null &&
+        _cachedLang == langCode &&
+        _lastFetchDate != null &&
+        _lastFetchDate!.year == now.year &&
+        _lastFetchDate!.month == now.month &&
+        _lastFetchDate!.day == now.day) {
       return _cachedData!;
     }
-    return _computeCalibratedPanchanga(DateTime.now(), langCode);
+    return _computeCalibratedPanchanga(now, langCode);
   }
 
   PanchangaData getPanchangaForDate(DateTime date, String langCode) {
@@ -356,14 +418,16 @@ class PanchangaService with ChangeNotifier {
   /// Live Real-time Internet fetcher
   Future<PanchangaData?> _fetchLivePanchanga(DateTime date, String lang) async {
     try {
-      // Query NTP/timezone live time and astronomical status
-      final url = Uri.parse('https://worldtimeapi.org/api/timezone/Asia/Kolkata');
+      final zoneQuery = RegionalClockResolver.findPreset(_regionId).ianaTimeZone;
+      final zonePath = zoneQuery.isNotEmpty ? zoneQuery : 'Etc/UTC';
+      final url = Uri.parse('https://worldtimeapi.org/api/timezone/$zonePath');
       final response = await http.get(url).timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['datetime'] != null) {
           final liveUtc = DateTime.parse(json['datetime'] as String);
-          return _computeCalibratedPanchanga(liveUtc.toLocal(), lang, isLive: true);
+          final regionalWall = getRegionalNow(referenceNow: liveUtc);
+          return _computeCalibratedPanchanga(regionalWall, lang, isLive: true);
         }
       }
     } catch (_) {
@@ -727,6 +791,10 @@ class PanchangaService with ChangeNotifier {
       default: return 'Sacred prayers and devotional merit.';
     }
   }
+
+  /// Returns eclipse metadata (`isSolar`, `name`) if [date] has a Solar or Lunar eclipse, else null.
+  Map<String, dynamic>? getEclipseInfoForDate(DateTime date, String lang) =>
+      _checkEclipse(date, lang);
 
   Map<String, dynamic>? _checkEclipse(DateTime date, String lang) {
     final y = date.year;
@@ -2559,5 +2627,214 @@ class PanchangaService with ChangeNotifier {
       case DateTime.friday: return '07:30 AM – 09:00 AM';
       case DateTime.saturday: default: return '06:00 AM – 07:30 AM';
     }
+  }
+
+  static int? _parseTimeToMinutes(String raw) {
+    final m = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)', caseSensitive: false).firstMatch(raw.trim());
+    if (m == null) return null;
+    int hour = int.tryParse(m.group(1) ?? '') ?? 0;
+    final minute = int.tryParse(m.group(2) ?? '') ?? 0;
+    final ampm = (m.group(3) ?? '').toUpperCase();
+    if (ampm == 'PM' && hour != 12) hour += 12;
+    if (ampm == 'AM' && hour == 12) hour = 0;
+    return hour * 60 + minute;
+  }
+
+  static List<int>? _parseRangeMinutes(String range) {
+    final parts = range.split(RegExp(r'\s*[-–—]\s*'));
+    if (parts.length < 2) return null;
+    final start = _parseTimeToMinutes(parts[0]);
+    final end = _parseTimeToMinutes(parts[1]);
+    if (start == null || end == null) return null;
+    return [start, end];
+  }
+
+  static String _formatDiff(int mins, String lang) {
+    final safe = mins < 0 ? 0 : mins;
+    final h = safe ~/ 60;
+    final m = safe % 60;
+    if (lang == 'kn') {
+      return h > 0 ? '$h ಗಂ $m ನಿ.' : '$m ನಿ.';
+    }
+    if (lang == 'hi' || lang == 'mr') {
+      return h > 0 ? '$h घं $m मि.' : '$m मि.';
+    }
+    if (lang == 'te') {
+      return h > 0 ? '$h గం $m ని.' : '$m ని.';
+    }
+    return h > 0 ? '${h}h ${m}m' : '${m}m';
+  }
+
+  static String _localizeWindow(String kind, String lang) {
+    switch (kind) {
+      case 'brahma':
+        if (lang == 'kn') return 'ಬ್ರಹ್ಮ ಮುಹೂರ್ತ';
+        if (lang == 'hi' || lang == 'mr') return 'ब्रह्म मुहूर्त';
+        if (lang == 'te') return 'బ్రహ్మ ముహూర్తం';
+        if (lang == 'ta') return 'பிரம்ம முகூர்த்தம்';
+        if (lang == 'ml') return 'ബ്രഹ്മമുഹൂർത്തം';
+        return 'Brahma Muhurta';
+      case 'abhijit':
+        if (lang == 'kn') return 'ಅಭಿಜಿತ್ ಶುಭ ಕಾಲ';
+        if (lang == 'hi' || lang == 'mr') return 'अभिजित शुभ काल';
+        if (lang == 'te') return 'అభిజిత్ శుభ సమయం';
+        if (lang == 'ta') return 'அபிஜித் சுப நேரம்';
+        if (lang == 'ml') return 'അഭിജിത് ശുഭ സമയം';
+        return 'Abhijit Auspicious';
+      case 'rahu':
+        if (lang == 'kn') return 'ರಾಹು ಕಾಲ';
+        if (lang == 'hi' || lang == 'mr') return 'राहुकाल';
+        if (lang == 'te') return 'రాహు కాలం';
+        if (lang == 'ta') return 'ராகு காலம்';
+        if (lang == 'ml') return 'രാഹുകാലം';
+        return 'Rahu Kalam';
+      case 'yama':
+        if (lang == 'kn') return 'ಯಮಗಂಡ ಕಾಲ';
+        if (lang == 'hi' || lang == 'mr') return 'यमगंड';
+        if (lang == 'te') return 'యమగండం';
+        return 'Yamaganda';
+      case 'gulika':
+        if (lang == 'kn') return 'ಗುಳಿಕ ಕಾಲ';
+        if (lang == 'hi' || lang == 'mr') return 'गुलिक काल';
+        if (lang == 'te') return 'గుళిక కాలం';
+        return 'Gulika Kalam';
+      default:
+        if (lang == 'kn') return 'ಶುಭ ಸಮಯ';
+        if (lang == 'hi' || lang == 'mr') return 'शुभ समय';
+        if (lang == 'te') return 'సాధారణ శుభ సమయం';
+        if (lang == 'ta') return 'நல்ல நேரம்';
+        if (lang == 'ml') return 'ശുഭ സമയം';
+        return 'Favorable Window';
+    }
+  }
+
+  /// Evaluates the current solar Muhurta status, countdown, and Sunrise-to-Sunset timeline ratios.
+  static LiveMuhurtaEvaluation evaluateLiveMuhurta(
+    PanchangaData data,
+    String lang, {
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    final nowMins = current.hour * 60 + current.minute;
+
+    final sunrise = _parseTimeToMinutes(data.sunrise) ?? (6 * 60 + 8);
+    final sunset = _parseTimeToMinutes(data.sunset) ?? (18 * 60 + 12);
+    final daySpan = (sunset - sunrise).clamp(360, 900);
+    final solarProgress = ((nowMins - sunrise) / daySpan).clamp(0.0, 1.0);
+
+    final brahma = _parseRangeMinutes(data.brahmaMuhurta);
+    final abhijit = _parseRangeMinutes(data.abhijitMuhurta) ?? [11 * 60 + 48, 12 * 60 + 36];
+    final rahu = _parseRangeMinutes(data.rahuKalam) ?? [13 * 60 + 30, 15 * 60];
+    final yama = _parseRangeMinutes(data.yamaGandam);
+    final gulika = _parseRangeMinutes(data.gulikaKalam);
+
+    final abhijitStartRatio = ((abhijit[0] - sunrise) / daySpan).clamp(0.0, 1.0);
+    final abhijitEndRatio = ((abhijit[1] - sunrise) / daySpan).clamp(0.0, 1.0);
+    final rahuStartRatio = ((rahu[0] - sunrise) / daySpan).clamp(0.0, 1.0);
+    final rahuEndRatio = ((rahu[1] - sunrise) / daySpan).clamp(0.0, 1.0);
+
+    bool inRange(List<int>? r) => r != null && nowMins >= r[0] && nowMins < r[1];
+
+    String kind = 'neutral';
+    bool isAuspicious = false;
+    bool isCaution = false;
+    String countdown;
+
+    String leftSuffix(int mins) {
+      final d = _formatDiff(mins, lang);
+      if (lang == 'kn') return '$d ಬಾಕಿ';
+      if (lang == 'hi' || lang == 'mr') return '$d शेष';
+      if (lang == 'te') return '$d మిగిలింది';
+      return '$d left';
+    }
+
+    String startsIn(String winName, int mins) {
+      final d = _formatDiff(mins, lang);
+      if (lang == 'kn') return '$winName: $d ರಲ್ಲಿ';
+      if (lang == 'hi' || lang == 'mr') return '$winName: $d में';
+      if (lang == 'te') return '$winName: $d లో';
+      return '$winName in $d';
+    }
+
+    if (inRange(brahma)) {
+      kind = 'brahma';
+      isAuspicious = true;
+      countdown = leftSuffix(brahma![1] - nowMins);
+    } else if (inRange(abhijit)) {
+      kind = 'abhijit';
+      isAuspicious = true;
+      countdown = leftSuffix(abhijit[1] - nowMins);
+    } else if (inRange(rahu)) {
+      kind = 'rahu';
+      isCaution = true;
+      countdown = leftSuffix(rahu[1] - nowMins);
+    } else if (inRange(yama)) {
+      kind = 'yama';
+      isCaution = true;
+      countdown = leftSuffix(yama![1] - nowMins);
+    } else if (inRange(gulika)) {
+      kind = 'gulika';
+      countdown = leftSuffix(gulika![1] - nowMins);
+    } else {
+      isAuspicious = nowMins >= sunrise && nowMins <= sunset;
+      // Show countdown to next major window (Rahu warning or Abhijit blessing)
+      final nextEvents = <MapEntry<String, int>>[
+        if (abhijit[0] > nowMins) MapEntry(_localizeWindow('abhijit', lang), abhijit[0] - nowMins),
+        if (rahu[0] > nowMins) MapEntry(_localizeWindow('rahu', lang), rahu[0] - nowMins),
+      ]..sort((a, b) => a.value.compareTo(b.value));
+
+      if (nextEvents.isNotEmpty) {
+        countdown = startsIn(nextEvents.first.key, nextEvents.first.value);
+      } else {
+        countdown = lang == 'kn'
+            ? 'ಸಂಜೆ ಪೂಜಾ ಕಾಲ'
+            : (lang == 'hi' ? 'संध्या पूजन काल' : 'Sandhya Prayer Window');
+      }
+    }
+
+    return LiveMuhurtaEvaluation(
+      kind: kind,
+      isAuspiciousNow: isAuspicious,
+      isCautionNow: isCaution,
+      solarProgress: solarProgress,
+      abhijitStartRatio: abhijitStartRatio,
+      abhijitEndRatio: abhijitEndRatio,
+      rahuStartRatio: rahuStartRatio,
+      rahuEndRatio: rahuEndRatio,
+      badgeLabel: _localizeWindow(kind, lang),
+      countdownLabel: countdown,
+    );
+  }
+
+  /// Generates a naturally punctuated spoken daily Panchanga briefing in the user's language.
+  static String buildSpokenPanchangaSummary(PanchangaData data, String lang) {
+    final live = evaluateLiveMuhurta(data, lang);
+    final occasion = data.specialOccasion.trim();
+    if (lang == 'kn') {
+      return 'ಇಂದಿನ ಪವಿತ್ರ ಪಂಚಾಂಗ. ${data.dayOfWeek}, ${data.tithi}, ${data.paksha}, ${data.nakshatra} ನಕ್ಷತ್ರ. '
+          'ಆರಾಧ್ಯ ದೈವ: ${data.deityOfTheDay}. '
+          '${occasion.isNotEmpty ? "ವಿಶೇಷತೆ: $occasion. " : ""}'
+          'ಪ್ರಸ್ತುತ ಸಮಯ: ${live.badgeLabel}, ${live.countdownLabel}. '
+          'ಅಭಿಜಿತ್ ಮುಹೂರ್ತ ${data.abhijitMuhurta}; ರಾಹುಕಾಲ ${data.rahuKalam}.';
+    }
+    if (lang == 'hi' || lang == 'mr') {
+      return 'आज का पावन पंचांग. ${data.dayOfWeek}, ${data.tithi}, ${data.paksha}, ${data.nakshatra} नक्षत्र. '
+          'आराध्य देव: ${data.deityOfTheDay}. '
+          '${occasion.isNotEmpty ? "विशेष पर्व: $occasion. " : ""}'
+          'वर्तमान काल: ${live.badgeLabel}, ${live.countdownLabel}. '
+          'अभिजित मुहूर्त ${data.abhijitMuhurta}; राहुकाल ${data.rahuKalam}.';
+    }
+    if (lang == 'te') {
+      return 'నేటి పవిత్ర పంచాంగం. ${data.dayOfWeek}, ${data.tithi}, ${data.paksha}, ${data.nakshatra} నక్షత్రం. '
+          'ఆరాధ్య దైవం: ${data.deityOfTheDay}. '
+          '${occasion.isNotEmpty ? "విశేషం: $occasion. " : ""}'
+          'ప్రస్తుత సమయం: ${live.badgeLabel}, ${live.countdownLabel}. '
+          'అభిజిత్ ముహూర్తం ${data.abhijitMuhurta}; రాహుకాలం ${data.rahuKalam}.';
+    }
+    return 'Today\'s Sacred Panchanga. ${data.dayOfWeek}, ${data.tithi}, ${data.paksha}, ${data.nakshatra} Nakshatra. '
+        'Presiding deity: ${data.deityOfTheDay}. '
+        '${occasion.isNotEmpty ? "Special observance: $occasion. " : ""}'
+        'Current window: ${live.badgeLabel}, ${live.countdownLabel}. '
+        'Auspicious Abhijit Muhurta is ${data.abhijitMuhurta}; Rahu Kalam is ${data.rahuKalam}.';
   }
 }

@@ -348,6 +348,30 @@ class DevotionalLocalizations {
     }
   }
 
+  static String customDaysLabel(String lang) {
+    switch (lang) {
+      case 'kn': return 'ನಿಮ್ಮ ಆಯ್ಕೆಯ ದಿನಗಳು (1–365):';
+      case 'mr': return 'तुमचे दिवस निवडा (1–365):';
+      case 'hi': return 'अपनी पसंद के दिन (1–365):';
+      case 'te': return 'మీకు కావాల్సిన రోజులు (1–365):';
+      case 'ta': return 'விருப்ப நாட்கள் (1–365):';
+      case 'ml': return 'ഇഷ്ടമുള്ള ദിവസങ്ങൾ (1–365):';
+      default: return 'Custom Days (1–365):';
+    }
+  }
+
+  static String customChip(String lang) {
+    switch (lang) {
+      case 'kn': return 'ಸ್ವಂತ ಆಯ್ಕೆ';
+      case 'mr': return 'कस्टम';
+      case 'hi': return 'कस्टम';
+      case 'te': return 'కస్టమ్';
+      case 'ta': return 'விருப்பம்';
+      case 'ml': return 'ഇഷ്ടം';
+      default: return 'Custom';
+    }
+  }
+
   static String sealVowBtn(String lang) {
     switch (lang) {
       case 'kn': return 'ಸಂಕಲ್ಪ ಸ್ವೀಕರಿಸಿ';

@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import '../../../../core/theme/temple_theme.dart';
+import '../../../../services/audio/bhagavatam_speech_engine.dart';
 import '../../../../services/panchanga/panchanga_service.dart';
 import '../../../../services/preferences/preferences_service.dart';
 import '../../../widgets/moon_phase_dial.dart';
@@ -22,19 +25,64 @@ class DailyPanchangaCard extends StatefulWidget {
 
 class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
   bool _isExpanded = false;
+  bool _isSpeakingPanchanga = false;
+  String? _lastLang;
   int _activeSegment = 0; // 0: Today, 1: Calendar, 2: Rashi Chart
   int _selectedRashiIndex = 0;
   DateTime _calendarMonth = DateTime.now();
+  Timer? _clockTimer;
+  DateTime _clockTickNow = DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    BhagavatamSpeechEngine.instance.init();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {
+          _clockTickNow = DateTime.now();
+        });
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final lang = context.read<PreferencesService>().getSelectedLanguage();
+      if (!mounted) return;
+      final prefs = context.read<PreferencesService>();
+      final lang = prefs.getSelectedLanguage();
       final panchangaService = context.read<PanchangaService>();
+      panchangaService.setRegionId(prefs.getClockRegionId());
       panchangaService.getPanchangaForLanguage(lang);
       panchangaService.fetchLiveRashiBhavishya();
     });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    if (_isSpeakingPanchanga) {
+      BhagavatamSpeechEngine.instance.stop();
+    }
+    super.dispose();
+  }
+
+  Future<void> _toggleSpeakPanchanga(PanchangaData data, String lang) async {
+    HapticFeedback.lightImpact();
+    if (_isSpeakingPanchanga) {
+      await BhagavatamSpeechEngine.instance.stop();
+      if (mounted) setState(() => _isSpeakingPanchanga = false);
+      return;
+    }
+
+    final summary = PanchangaService.buildSpokenPanchangaSummary(data, lang);
+    setState(() => _isSpeakingPanchanga = true);
+    await BhagavatamSpeechEngine.instance.narrateMeaning(
+      id: 'daily_panchanga_readout',
+      meaningText: summary,
+      targetLang: lang,
+      bhava: BhavaEmotion.tattvaJnana,
+      onComplete: () {
+        if (mounted) setState(() => _isSpeakingPanchanga = false);
+      },
+    );
   }
 
   String _getText(String key, String lang) {
@@ -221,8 +269,26 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
     final prefs = context.watch<PreferencesService>();
     final panchangaService = context.watch<PanchangaService>();
     final currentLang = prefs.getSelectedLanguage();
+    if (_lastLang != null && _lastLang != currentLang && _isSpeakingPanchanga) {
+      BhagavatamSpeechEngine.instance.stop();
+      _isSpeakingPanchanga = false;
+    }
+    _lastLang = currentLang;
     final templeTheme = TempleTheme.fromId(prefs.getTempleThemeId());
+    final savedRegionId = prefs.getClockRegionId();
+    if (panchangaService.regionId != savedRegionId) {
+      panchangaService.setRegionId(savedRegionId, notify: false);
+    }
+    final clock = RegionalClockResolver.resolve(
+      regionId: savedRegionId,
+      referenceNow: _clockTickNow,
+    );
     final data = panchangaService.getTodayPanchanga(currentLang);
+    final liveMuhurta = PanchangaService.evaluateLiveMuhurta(
+      data,
+      currentLang,
+      now: clock.wallTime,
+    );
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -262,6 +328,18 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Dynamic Regional In-App Digital Clock Banner (DD/MM/YYYY & HH:MM:SS in ASCII digits)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: _buildRegionalClockBanner(
+                  context,
+                  clock,
+                  templeTheme,
+                  prefs,
+                  panchangaService,
+                  currentLang,
+                ),
+              ),
               // Main Header Row (Tappable to expand)
               InkWell(
                 onTap: () {
@@ -271,7 +349,7 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
                 },
                 borderRadius: BorderRadius.circular(20),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Row(
                 children: [
                   // Vedic Sun / Spiritual Icon
@@ -321,9 +399,85 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: liveMuhurta.isCautionNow
+                                ? const Color(0xFFFDECEA)
+                                : liveMuhurta.isAuspiciousNow
+                                    ? const Color(0xFFE8F5E9)
+                                    : const Color(0xFFFFF8E1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: liveMuhurta.isCautionNow
+                                  ? const Color(0xFFEF9A9A)
+                                  : liveMuhurta.isAuspiciousNow
+                                      ? const Color(0xFFA5D6A7)
+                                      : const Color(0xFFFFE082),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: liveMuhurta.isCautionNow
+                                      ? const Color(0xFFC62828)
+                                      : liveMuhurta.isAuspiciousNow
+                                          ? const Color(0xFF2E7D32)
+                                          : const Color(0xFFEF6C00),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  '${liveMuhurta.badgeLabel} • ${liveMuhurta.countdownLabel}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: liveMuhurta.isCautionNow
+                                        ? const Color(0xFFB71C1C)
+                                        : liveMuhurta.isAuspiciousNow
+                                            ? const Color(0xFF1B5E20)
+                                            : const Color(0xFF8D4E00),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
+
+                  // 1-Tap Listen Panchanga Aloud Button
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () => _toggleSpeakPanchanga(data, currentLang),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.all(6.5),
+                      decoration: BoxDecoration(
+                        color: _isSpeakingPanchanga ? templeTheme.primaryColor : const Color(0xFFFFF8EE),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _isSpeakingPanchanga ? templeTheme.primaryColor : templeTheme.borderColor,
+                        ),
+                      ),
+                      child: Icon(
+                        _isSpeakingPanchanga ? Icons.stop_rounded : Icons.volume_up_rounded,
+                        color: _isSpeakingPanchanga ? Colors.white : templeTheme.primaryColor,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
 
                   // Expand / Collapse Chevron
                   Container(
@@ -430,7 +584,7 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
                 child: _activeSegment == 0
                     ? KeyedSubtree(
                         key: const ValueKey('tab_today_content'),
-                        child: _buildTodayTab(context, data, currentLang, templeTheme),
+                        child: _buildTodayTab(context, data, currentLang, templeTheme, clock.wallTime),
                       )
                     : (_activeSegment == 1
                         ? KeyedSubtree(
@@ -579,8 +733,203 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
     );
   }
 
+  Widget _buildRegionalClockBanner(
+    BuildContext context,
+    RegionalClockSnapshot clock,
+    TempleTheme templeTheme,
+    PreferencesService prefs,
+    PanchangaService panchangaService,
+    String currentLang,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8EA),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: templeTheme.accentGold.withOpacity(0.35),
+          width: 0.9,
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Left: DD/MM/YYYY strictly in ASCII numbers (0-9)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 12,
+                        color: templeTheme.primaryColor.withOpacity(0.85),
+                      ),
+                      const SizedBox(width: 4),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          clock.dateText,
+                          key: const ValueKey('panchanga_clock_date'),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4A2E20),
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 6),
+                  // Middle: Tappable Country / Region selector badge
+                  InkWell(
+                    key: const ValueKey('panchanga_clock_region_btn'),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _showRegionPickerSheet(
+                        context,
+                        prefs,
+                        panchangaService,
+                        currentLang,
+                        templeTheme,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.95),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: templeTheme.borderColor.withOpacity(0.85),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              clock.flagEmoji,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              '${clock.countryCode} • ${clock.tzAbbr}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: templeTheme.primaryColor,
+                              ),
+                            ),
+                            const SizedBox(width: 1),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 12.5,
+                              color: templeTheme.primaryColor.withOpacity(0.85),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  // Right: Live 12-hour HH:MM:SS AM/PM ticking clock strictly in ASCII numbers
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: templeTheme.primaryColor.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: templeTheme.primaryColor.withOpacity(0.2),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            clock.timeText,
+                            key: const ValueKey('panchanga_clock_time'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: templeTheme.primaryColor,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              letterSpacing: 0.25,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showRegionPickerSheet(
+    BuildContext context,
+    PreferencesService prefs,
+    PanchangaService panchangaService,
+    String currentLang,
+    TempleTheme templeTheme,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return _RegionalClockPickerSheet(
+          selectedRegionId: prefs.getClockRegionId(),
+          templeTheme: templeTheme,
+          onSelectRegion: (regionId) async {
+            await prefs.setClockRegionId(regionId);
+            panchangaService.setRegionId(regionId);
+            await panchangaService.getPanchangaForLanguage(currentLang, forceRefresh: true);
+            if (mounted) {
+              setState(() {
+                _clockTickNow = DateTime.now();
+              });
+            }
+          },
+        );
+      },
+    );
+  }
+
   // --- TAB 1: TODAY'S PANCHANGA DETAILS ---
-  Widget _buildTodayTab(BuildContext context, PanchangaData data, String lang, TempleTheme templeTheme) {
+  Widget _buildTodayTab(
+    BuildContext context,
+    PanchangaData data,
+    String lang,
+    TempleTheme templeTheme,
+    DateTime regionalNow,
+  ) {
     return Column(
       key: const ValueKey(0),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -612,7 +961,7 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
               onTap: data.specialOccasion.isNotEmpty
                   ? () async {
                       HapticFeedback.lightImpact();
-                      final special = SpecialDayIntelligenceService.evaluateForDate(DateTime.now(), lang);
+                      final special = SpecialDayIntelligenceService.evaluateForDate(regionalNow, lang);
                       if (special != null && context.mounted) {
                         await SpecialDayModalDialog.show(context, special, lang);
                       }
@@ -859,6 +1208,11 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
 
         const SizedBox(height: 10),
 
+        // Live Solar Horizon & Muhurta Window Timeline
+        _buildSolarHorizonCard(data, lang, templeTheme, regionalNow),
+
+        const SizedBox(height: 10),
+
         // Auspicious Times Card (Shubh Kaal) - Full width, no truncation!
         Container(
           width: double.infinity,
@@ -1065,6 +1419,46 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
                         style: const TextStyle(fontSize: 10.5, color: Color(0xFF795548)),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () async {
+                    HapticFeedback.mediumImpact();
+                    await context.read<DevotionalReminderService>().scheduleUpcomingFestivalAlert(
+                          festivalName: fest.name,
+                          daysRemaining: fest.daysRemaining,
+                          deity: fest.deity,
+                          langCode: lang,
+                        );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            lang == 'kn'
+                                ? '🔔 ${fest.name} ವ್ರತದ ಜ್ಞಾಪನೆ ಹೊಂದಿಸಲಾಗಿದೆ!'
+                                : '🔔 Vrata reminder set for ${fest.name}!',
+                          ),
+                          backgroundColor: const Color(0xFF4A1010),
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF3E0),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFFFCC80)),
+                    ),
+                    child: Icon(
+                      Icons.notifications_active_outlined,
+                      size: 14,
+                      color: templeTheme.primaryColor,
+                    ),
                   ),
                 ),
               ],
@@ -2238,6 +2632,373 @@ class _DailyPanchangaCardState extends State<DailyPanchangaCard> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSolarHorizonCard(
+    PanchangaData data,
+    String lang,
+    TempleTheme theme,
+    DateTime regionalNow,
+  ) {
+    final live = PanchangaService.evaluateLiveMuhurta(data, lang, now: regionalNow);
+    final isCaution = live.isCautionNow;
+    final statusColor = isCaution
+        ? const Color(0xFFC62828)
+        : live.isAuspiciousNow
+            ? const Color(0xFF2E7D32)
+            : const Color(0xFFE65100);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFCF5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE8D8B8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isCaution ? Icons.warning_amber_rounded : Icons.wb_sunny_rounded,
+                size: 16,
+                color: statusColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  live.badgeLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: statusColor,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: statusColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  live.countdownLabel,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 46,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _SolarHorizonPainter(live: live, accentColor: theme.primaryColor),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '🌅 ${data.sunrise}',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF7A5532)),
+              ),
+              Text(
+                '🟢 ${_getText('abhijit', lang)}   🔴 ${_getText('rahu', lang)}',
+                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: Color(0xFF6B584C)),
+              ),
+              Text(
+                '🌇 ${data.sunset}',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF7A5532)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SolarHorizonPainter extends CustomPainter {
+  final LiveMuhurtaEvaluation live;
+  final Color accentColor;
+
+  _SolarHorizonPainter({required this.live, required this.accentColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 6);
+    final radius = math.min(size.width / 2 - 14, size.height - 12);
+    if (radius <= 4) return;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // Base horizon track
+    final basePaint = Paint()
+      ..color = const Color(0xFFEBDCC2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, math.pi, math.pi, false, basePaint);
+
+    // Abhijit auspicious highlight arc
+    final abhijitStart = math.pi + live.abhijitStartRatio * math.pi;
+    final abhijitSweep = ((live.abhijitEndRatio - live.abhijitStartRatio) * math.pi).clamp(0.08, math.pi);
+    final abhijitPaint = Paint()
+      ..color = const Color(0xFF2E7D32)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, abhijitStart, abhijitSweep, false, abhijitPaint);
+
+    // Rahu Kalam caution arc
+    final rahuStart = math.pi + live.rahuStartRatio * math.pi;
+    final rahuSweep = ((live.rahuEndRatio - live.rahuStartRatio) * math.pi).clamp(0.08, math.pi);
+    final rahuPaint = Paint()
+      ..color = const Color(0xFFC62828)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, rahuStart, rahuSweep, false, rahuPaint);
+
+    // Horizon line
+    canvas.drawLine(
+      Offset(center.dx - radius - 8, center.dy),
+      Offset(center.dx + radius + 8, center.dy),
+      Paint()
+        ..color = const Color(0xFFD4AF37).withOpacity(0.45)
+        ..strokeWidth = 1.2,
+    );
+
+    // Current solar position dot
+    final theta = math.pi + live.solarProgress * math.pi;
+    final sunPos = Offset(
+      center.dx + radius * math.cos(theta),
+      center.dy + radius * math.sin(theta),
+    );
+    canvas.drawCircle(
+      sunPos,
+      8.5,
+      Paint()..color = const Color(0xFFFFB300).withOpacity(0.28),
+    );
+    canvas.drawCircle(
+      sunPos,
+      5,
+      Paint()..color = live.isCautionNow ? const Color(0xFFC62828) : accentColor,
+    );
+    canvas.drawCircle(sunPos, 2.2, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SolarHorizonPainter oldDelegate) {
+    return oldDelegate.live.solarProgress != live.solarProgress ||
+        oldDelegate.live.kind != live.kind;
+  }
+}
+
+class _RegionalClockPickerSheet extends StatefulWidget {
+  final String selectedRegionId;
+  final TempleTheme templeTheme;
+  final Future<void> Function(String regionId) onSelectRegion;
+
+  const _RegionalClockPickerSheet({
+    required this.selectedRegionId,
+    required this.templeTheme,
+    required this.onSelectRegion,
+  });
+
+  @override
+  State<_RegionalClockPickerSheet> createState() => _RegionalClockPickerSheetState();
+}
+
+class _RegionalClockPickerSheetState extends State<_RegionalClockPickerSheet> {
+  Timer? _sheetTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _sheetTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {
+          _now = DateTime.now();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sheetTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxH = MediaQuery.of(context).size.height * 0.72;
+    return Container(
+      constraints: BoxConstraints(maxHeight: maxH),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFFCF6),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+            child: Row(
+              children: [
+                Icon(Icons.public_rounded, color: widget.templeTheme.primaryColor, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Region & World Clock',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                          color: widget.templeTheme.primaryColor,
+                        ),
+                      ),
+                      const Text(
+                        'DD/MM/YYYY • HH:MM:SS updates Panchanga live',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF6B584C),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(color: widget.templeTheme.borderColor, height: 1),
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+              itemCount: RegionalClockResolver.presets.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 6),
+              itemBuilder: (ctx, index) {
+                final preset = RegionalClockResolver.presets[index];
+                final snap = RegionalClockResolver.resolve(
+                  regionId: preset.id,
+                  referenceNow: _now,
+                );
+                final isSelected = preset.id == widget.selectedRegionId;
+                return InkWell(
+                  key: ValueKey('region_option_${preset.id}'),
+                  onTap: () async {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(ctx).pop();
+                    await widget.onSelectRegion(preset.id);
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? widget.templeTheme.primaryColor.withOpacity(0.08)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSelected
+                            ? widget.templeTheme.primaryColor
+                            : widget.templeTheme.borderColor.withOpacity(0.75),
+                        width: isSelected ? 1.4 : 0.9,
+                      ),
+                    ),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        children: [
+                          Text(snap.flagEmoji, style: const TextStyle(fontSize: 18)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  preset.name,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                                    color: const Color(0xFF3E2723),
+                                  ),
+                                ),
+                                Text(
+                                  '${snap.tzAbbr} (${snap.utcOffsetText})',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF7D6B5E),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                snap.timeText,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: widget.templeTheme.primaryColor,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              Text(
+                                snap.dateText,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF6B584C),
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (isSelected) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 18,
+                              color: widget.templeTheme.primaryColor,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

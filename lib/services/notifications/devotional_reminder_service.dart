@@ -625,6 +625,66 @@ class DevotionalReminderService with ChangeNotifier {
     }
   }
 
+  /// Schedules/dispatches an upcoming Vrata or Sacred Festival reminder alert
+  Future<bool> scheduleUpcomingFestivalAlert({
+    required String festivalName,
+    required int daysRemaining,
+    required String deity,
+    required String langCode,
+  }) async {
+    try {
+      final granted = await requestNotificationPermissions();
+      final whenLabel = daysRemaining <= 0
+          ? 'Today'
+          : daysRemaining == 1
+              ? 'Tomorrow'
+              : 'in $daysRemaining days';
+      final title = '🔔 $festivalName • $whenLabel';
+      final body = 'Vrata / Festival reminder ($deity). Prepare sankalpa, deepa, and morning offerings.';
+
+      if (Platform.isIOS) {
+        try {
+          await _nativeChannel.invokeMethod('showNativeNotification', {
+            'title': title,
+            'body': body,
+          });
+          return true;
+        } catch (_) {}
+      }
+
+      const NotificationDetails platformDetails = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'devotional_reminders_channel',
+          'Devotional Reminders & Shlokas',
+          channelDescription: 'Sacred daily prayer, tithi alerts and wisdom notifications',
+          importance: Importance.max,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+          presentBanner: true,
+          presentList: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+        ),
+      );
+
+      await _notificationsPlugin.show(
+        778 + (festivalName.hashCode.abs() % 50),
+        title,
+        body,
+        platformDetails,
+        payload: 'festival_vrata_alert',
+      );
+      return granted;
+    } catch (e) {
+      debugPrint('Error scheduling festival vrata alert: $e');
+      return false;
+    }
+  }
+
   /// Opens iOS / Android system settings for this app so user can enable notifications
   Future<void> openNotificationSettings() async {
     try {

@@ -71,6 +71,16 @@ class SankalpaModel {
         case 'ml': return 'സാധകൻ (ദീക്ഷിതൻ)';
         default: return 'Sadhaka (Initiated)';
       }
+    } else if (isVowFulfilled) {
+      switch (lang) {
+        case 'kn': return 'ಸಂಕಲ್ಪ ಸಿದ್ಧ (ಪೂರ್ಣ ಸಾಧಕ)';
+        case 'mr': return 'संकल्प सिद्ध (पूर्ण साधक)';
+        case 'hi': return 'संकल्प सिद्ध (पूर्ण साधक)';
+        case 'te': return 'సంకల్ప సిద్ధుడు';
+        case 'ta': return 'சங்கல்ப சித்தர்';
+        case 'ml': return 'സങ്കല്പ സിദ്ധൻ';
+        default: return 'Sankalpa Siddha (Fulfilled)';
+      }
     } else {
       switch (lang) {
         case 'kn': return 'ಆರಂಭಕ (ಜಿಜ್ಞಾಸು)';
